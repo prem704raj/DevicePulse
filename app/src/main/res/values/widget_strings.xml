@@ -1,0 +1,8 @@
+<resources>
+    <string name="widget_title">DevicePulse battery</string>
+    <string name="widget_start">Start live</string>
+    <string name="widget_refresh">Refresh</string>
+    <string name="widget_description">Battery level, power, temperature and live monitoring toggle.</string>
+    <string name="compact_widget_description">Compact battery level, wattage and temperature pill.</string>
+    <string name="tiny_widget_description">Minimal 1x1 battery level and power/temp badge.</string>
+</resources>

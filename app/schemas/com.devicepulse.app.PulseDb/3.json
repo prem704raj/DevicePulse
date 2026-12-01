@@ -1,0 +1,557 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 3,
+    "identityHash": "7d02c4e1bc30c813bbf804aef4f5fe6a",
+    "entities": [
+      {
+        "tableName": "samples",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `wall` INTEGER NOT NULL, `elapsed` INTEGER NOT NULL, `boot` INTEGER, `level` INTEGER, `plug` INTEGER, `currentUa` INTEGER, `voltageMv` INTEGER, `temperatureC` REAL, `chargeUah` INTEGER, `screenOn` INTEGER NOT NULL, `runId` TEXT NOT NULL, `sessionId` INTEGER, `status` INTEGER, `continuousFromPrevious` INTEGER, `screenTransition` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wall",
+            "columnName": "wall",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "elapsed",
+            "columnName": "elapsed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "level",
+            "columnName": "level",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "plug",
+            "columnName": "plug",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "currentUa",
+            "columnName": "currentUa",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "voltageMv",
+            "columnName": "voltageMv",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "temperatureC",
+            "columnName": "temperatureC",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "chargeUah",
+            "columnName": "chargeUah",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "screenOn",
+            "columnName": "screenOn",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "runId",
+            "columnName": "runId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessionId",
+            "columnName": "sessionId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "status",
+            "columnName": "status",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "continuousFromPrevious",
+            "columnName": "continuousFromPrevious",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "screenTransition",
+            "columnName": "screenTransition",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_samples_wall",
+            "unique": false,
+            "columnNames": [
+              "wall"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_samples_wall` ON `${TABLE_NAME}` (`wall`)"
+          },
+          {
+            "name": "index_samples_sessionId",
+            "unique": false,
+            "columnNames": [
+              "sessionId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_samples_sessionId` ON `${TABLE_NAME}` (`sessionId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `startWall` INTEGER NOT NULL, `endWall` INTEGER NOT NULL, `startLevel` INTEGER, `endLevel` INTEGER, `plug` INTEGER NOT NULL, `durationMs` INTEGER NOT NULL, `peakW` REAL, `maxTemp` REAL, `energyWh` REAL NOT NULL, `powerMs` INTEGER NOT NULL, `endReason` TEXT, `startCharge` INTEGER, `endCharge` INTEGER, `profileId` INTEGER, `counterMs` INTEGER, `tempMs` INTEGER, `counterAnomalies` INTEGER, `minTemp` REAL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startWall",
+            "columnName": "startWall",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endWall",
+            "columnName": "endWall",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startLevel",
+            "columnName": "startLevel",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "endLevel",
+            "columnName": "endLevel",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "plug",
+            "columnName": "plug",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "durationMs",
+            "columnName": "durationMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "peakW",
+            "columnName": "peakW",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "maxTemp",
+            "columnName": "maxTemp",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "energyWh",
+            "columnName": "energyWh",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "powerMs",
+            "columnName": "powerMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endReason",
+            "columnName": "endReason",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "startCharge",
+            "columnName": "startCharge",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "endCharge",
+            "columnName": "endCharge",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "profileId",
+            "columnName": "profileId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "counterMs",
+            "columnName": "counterMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "tempMs",
+            "columnName": "tempMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "counterAnomalies",
+            "columnName": "counterAnomalies",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "minTemp",
+            "columnName": "minTemp",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "gaps",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `afterWall` INTEGER NOT NULL, `beforeWall` INTEGER NOT NULL, `reason` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "afterWall",
+            "columnName": "afterWall",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "beforeWall",
+            "columnName": "beforeWall",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "reason",
+            "columnName": "reason",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "daily",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`day` INTEGER NOT NULL, `observedMs` INTEGER NOT NULL, `pluggedMs` INTEGER NOT NULL, `unpluggedMs` INTEGER NOT NULL, `powerMs` INTEGER NOT NULL, `pluggedEnergyWh` REAL NOT NULL, `drainEnergyWh` REAL NOT NULL, `drainPowerMs` INTEGER NOT NULL, `onMs` INTEGER NOT NULL, `offMs` INTEGER NOT NULL, `onLoss` REAL NOT NULL, `offLoss` REAL NOT NULL, `onChargeLossMah` REAL NOT NULL, `offChargeLossMah` REAL NOT NULL, `onCounterMs` INTEGER NOT NULL, `offCounterMs` INTEGER NOT NULL, `starts` INTEGER NOT NULL, `maxTemp` REAL, `minLevel` INTEGER, `maxLevel` INTEGER, `sampleCount` INTEGER NOT NULL, PRIMARY KEY(`day`))",
+        "fields": [
+          {
+            "fieldPath": "day",
+            "columnName": "day",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "observedMs",
+            "columnName": "observedMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pluggedMs",
+            "columnName": "pluggedMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "unpluggedMs",
+            "columnName": "unpluggedMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "powerMs",
+            "columnName": "powerMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "pluggedEnergyWh",
+            "columnName": "pluggedEnergyWh",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "drainEnergyWh",
+            "columnName": "drainEnergyWh",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "drainPowerMs",
+            "columnName": "drainPowerMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "onMs",
+            "columnName": "onMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "offMs",
+            "columnName": "offMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "onLoss",
+            "columnName": "onLoss",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "offLoss",
+            "columnName": "offLoss",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "onChargeLossMah",
+            "columnName": "onChargeLossMah",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "offChargeLossMah",
+            "columnName": "offChargeLossMah",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "onCounterMs",
+            "columnName": "onCounterMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "offCounterMs",
+            "columnName": "offCounterMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "starts",
+            "columnName": "starts",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "maxTemp",
+            "columnName": "maxTemp",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "minLevel",
+            "columnName": "minLevel",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "maxLevel",
+            "columnName": "maxLevel",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sampleCount",
+            "columnName": "sampleCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "day"
+          ]
+        }
+      },
+      {
+        "tableName": "profiles",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `charger` TEXT NOT NULL, `cable` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "charger",
+            "columnName": "charger",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cable",
+            "columnName": "cable",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "network_observations",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `wall` INTEGER NOT NULL, `elapsed` INTEGER NOT NULL, `boot` INTEGER, `runId` TEXT NOT NULL, `transport` TEXT, `connected` INTEGER, `validated` INTEGER, `metered` INTEGER, `captivePortal` INTEGER, `downKbps` INTEGER, `upKbps` INTEGER, `rxBytes` INTEGER, `txBytes` INTEGER, `rxDeltaBytes` INTEGER, `txDeltaBytes` INTEGER, `trafficIntervalMs` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wall",
+            "columnName": "wall",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "elapsed",
+            "columnName": "elapsed",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "boot",
+            "columnName": "boot",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "runId",
+            "columnName": "runId",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "transport",
+            "columnName": "transport",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "connected",
+            "columnName": "connected",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "validated",
+            "columnName": "validated",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "metered",
+            "columnName": "metered",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "captivePortal",
+            "columnName": "captivePortal",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "downKbps",
+            "columnName": "downKbps",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "upKbps",
+            "columnName": "upKbps",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rxBytes",
+            "columnName": "rxBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "txBytes",
+            "columnName": "txBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "rxDeltaBytes",
+            "columnName": "rxDeltaBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "txDeltaBytes",
+            "columnName": "txDeltaBytes",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "trafficIntervalMs",
+            "columnName": "trafficIntervalMs",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_network_observations_wall",
+            "unique": false,
+            "columnNames": [
+              "wall"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_network_observations_wall` ON `${TABLE_NAME}` (`wall`)"
+          }
+        ]
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7d02c4e1bc30c813bbf804aef4f5fe6a')"
+    ]
+  }
+}

@@ -1,0 +1,294 @@
+package com.devicepulse.app
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+
+private fun setupDisplayName(p: ChargerProfile): String =
+    if (p.cable.isBlank()) p.charger else "${p.charger} / ${p.cable}"
+
+@Composable
+internal fun ChargersScreen(
+    profiles: List<ChargerProfile>,
+    sessions: List<Session>,
+    attributed: List<Session>,
+    dualCell: Boolean = false,
+    tempUnit: String = "C",
+    addProfile: (String, String) -> Unit,
+    deleteProfile: (Long) -> Unit,
+    attribute: (Long, Long?) -> Unit
+) {
+    var charger by rememberSaveable { mutableStateOf("") }
+    var cable by rememberSaveable { mutableStateOf("") }
+    var source by rememberSaveable { mutableStateOf("AC") }
+    var adding by rememberSaveable { mutableStateOf(false) }
+    var deleting by remember { mutableStateOf<ChargerProfile?>(null) }
+    var taggingSession by remember { mutableStateOf<Session?>(null) }
+
+    val plug = when (source) {
+        "USB" -> 2
+        "Wireless" -> 4
+        else -> 1
+    }
+    val comparisons = remember(profiles, attributed, plug, dualCell) {
+        Comparisons.benchmark(profiles, attributed, plug, strictStandard = false, dualCell = dualCell)
+            .sortedByDescending { it.medianW ?: -1.0 }
+    }
+    val untaggedRecent = remember(sessions, profiles) {
+        if (profiles.isEmpty()) emptyList()
+        else sessions.filter { it.profileId == null && it.endReason != null && it.endReason != "Interrupted" && it.durationMs >= 300_000 }.take(3)
+    }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                PulseHeading("Chargers Lab", "Compare charging speed & heat by charger")
+            }
+            Button(onClick = { adding = true }) { Text("+ Add") }
+        }
+
+        if (untaggedRecent.isNotEmpty()) {
+            PulseCard {
+                PulseSection(
+                    "Tag recent charges",
+                    subtitle = "Assign completed charges to benchmark your adapters"
+                )
+                untaggedRecent.forEach { s ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${plugName(s.plug)} · ${s.startLevel ?: "—"}% → ${s.endLevel ?: "—"}%",
+                                style = MaterialTheme.typography.titleSmall
+                            )
+                            Text(
+                                "${timestamp(s.startWall)} · ${duration(s.durationMs)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        OutlinedButton(onClick = { taggingSession = s }) { Text("Assign") }
+                    }
+                }
+            }
+        }
+
+        PulseCard {
+            PulseSection(
+                "Saved chargers (${profiles.size})",
+                infoText = "Save each adapter, power bank, or wireless pad you want to compare. Deleting a setup keeps your charging history intact."
+            )
+            if (profiles.isEmpty()) {
+                Text(
+                    "No chargers saved yet. Tap + Add (for example, '65W USB-PD' or 'Car Charger') to compare real speeds.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            } else {
+                profiles.forEachIndexed { i, p ->
+                    if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        PulseIcon("chargers")
+                        Column(Modifier.weight(1f)) {
+                            Text(p.charger, style = MaterialTheme.typography.titleMedium)
+                            val count = attributed.count { it.profileId == p.id }
+                            val meta = listOfNotNull(p.cable.takeIf { it.isNotBlank() }, "$count tagged ${if (count == 1) "charge" else "charges"}").joinToString(" · ")
+                            Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        IconButton(onClick = { deleting = p }) {
+                            PulseGlyph("trash", Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+        }
+
+        Choices(listOf("AC", "USB", "Wireless"), source) { source = it }
+
+        PulseCard {
+            PulseSection(
+                "Speed & thermal leaderboard",
+                subtitle = "$source · Completed charges (>=15% gain, >=10 min)",
+                infoText = "Compares completed sessions gaining >=15% over >=10 minutes with >=75% power coverage. 1 charge is marked preliminary; 2+ uses the median."
+            )
+            val maxW = comparisons.mapNotNull { it.medianW }.maxOrNull()?.coerceAtLeast(.01) ?: 1.0
+            if (comparisons.isEmpty()) {
+                Text("Add a charger above to compare speeds.", style = MaterialTheme.typography.bodySmall)
+            } else {
+                comparisons.forEachIndexed { idx, c ->
+                    if (idx > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(setupDisplayName(c.profile), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            PulseStatus(
+                                if (c.count == 1) "1 charge · prelim" else "${c.count} charges",
+                                c.medianW != null
+                            )
+                        }
+                        val w = c.medianW
+                        if (w == null) {
+                            Text(
+                                "Assign a completed charge (>=15% gain, >=10 min) to benchmark.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        } else {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                LinearProgressIndicator(
+                                    progress = { (w / maxW).toFloat().coerceIn(0f, 1f) },
+                                    modifier = Modifier.weight(1f).height(8.dp)
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(num(w, "W"), style = MaterialTheme.typography.labelMedium)
+                            }
+                            Text(
+                                buildString {
+                                    val tempSuffix = Measurements.tempSuffix(tempUnit)
+                                    val dispTemp = Measurements.displayTemp(c.medianTemp, tempUnit)
+                                    append("Peak ${num(c.peakW, "W")}")
+                                    c.medianScreenOffW?.let { append(" · Off-screen ${num(it, "W")}") }
+                                    append(" · ${num(c.medianMinutesPer10, "min", 1)} per +10% · Max ${num(dispTemp, tempSuffix)}")
+                                },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (adding) {
+        AlertDialog(
+            onDismissRequest = { adding = false },
+            title = { Text("Add charger") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = charger,
+                        onValueChange = { charger = it.take(80) },
+                        label = { Text("Charger / Power Bank / Pad") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = cable,
+                        onValueChange = { cable = it.take(80) },
+                        label = { Text("Cable (optional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("65W USB-PD", "Original", "Wireless Pad").forEach { preset ->
+                            SuggestionChip(onClick = { if (charger.isBlank()) charger = preset }, label = { Text(preset) })
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        addProfile(charger, cable)
+                        charger = ""
+                        cable = ""
+                        adding = false
+                    },
+                    enabled = charger.isNotBlank()
+                ) { Text("Save") }
+            },
+            dismissButton = { TextButton(onClick = { adding = false }) { Text("Cancel") } }
+        )
+    }
+
+    deleting?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleting = null },
+            title = { Text("Remove charger?") },
+            text = { Text("Delete '${setupDisplayName(target)}'? Recorded charging sessions will remain in History as unassigned.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    deleteProfile(target.id)
+                    deleting = null
+                }) { Text("Delete") }
+            },
+            dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancel") } }
+        )
+    }
+
+    taggingSession?.let { s ->
+        AlertDialog(
+            onDismissRequest = { taggingSession = null },
+            title = { Text("Assign charger") },
+            text = {
+                Column(Modifier.heightIn(max = 320.dp).fillMaxWidth()) {
+                    LazyColumn {
+                        items(profiles.size) { i ->
+                            val p = profiles[i]
+                            TextButton(
+                                onClick = {
+                                    attribute(s.id, p.id)
+                                    taggingSession = null
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(setupDisplayName(p), Modifier.fillMaxWidth())
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { taggingSession = null }) { Text("Cancel") } }
+        )
+    }
+}
+
+@Composable
+internal fun SessionAttribution(session: Session, profiles: List<ChargerProfile>, assign: (Long?) -> Unit) {
+    var expanded by rememberSaveable(session.id) { mutableStateOf(false) }
+    val name = profiles.firstOrNull { it.id == session.profileId }?.let(::setupDisplayName) ?: "Unassigned"
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Charger setup", style = MaterialTheme.typography.titleMedium)
+            Text(name, style = MaterialTheme.typography.bodyMedium)
+            if (session.endReason == null) {
+                Text("Assignment unlocks once the session finishes.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            } else {
+                OutlinedButton(onClick = { expanded = true }) { Text("Choose charger") }
+                if (expanded) {
+                    AlertDialog(
+                        onDismissRequest = { expanded = false },
+                        title = { Text("Assign charger") },
+                        text = {
+                            Column(Modifier.heightIn(max = 320.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                TextButton(onClick = { assign(null); expanded = false }) { Text("Unassigned") }
+                                LazyColumn {
+                                    items(profiles.size) { i ->
+                                        val p = profiles[i]
+                                        TextButton(onClick = { assign(p.id); expanded = false }) {
+                                            Text(setupDisplayName(p))
+                                        }
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = { TextButton(onClick = { expanded = false }) { Text("Close") } }
+                    )
+                }
+            }
+        }
+    }
+}
