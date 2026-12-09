@@ -266,44 +266,46 @@ fun PulseScreen(
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {
-                val topBrush = Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
-                        MaterialTheme.colorScheme.background
+                if (page == Page.LIVE && !showSettings) {
+                    val topBrush = Brush.verticalGradient(
+                        colors = listOf(
+                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                            MaterialTheme.colorScheme.background
+                        )
                     )
-                )
-                Box(Modifier.fillMaxWidth().background(topBrush)) {
-                    Row(
-                        Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        DevicePulseAppLogo()
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.titleLarge,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                if (active) stringResource(R.string.status_recording) else stringResource(R.string.status_offline),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        val settingsDesc = stringResource(R.string.btn_settings)
-                        FilledTonalIconButton(
-                            onClick = { showSettings = !showSettings },
-                            colors = IconButtonDefaults.filledTonalIconButtonColors(
-                                containerColor = if (showSettings) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
-                                contentColor = if (showSettings) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                    Box(Modifier.fillMaxWidth().background(topBrush)) {
+                        Row(
+                            Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            PulseGlyph(
-                                "settings",
-                                Modifier.size(22.dp).semantics { contentDescription = settingsDesc },
-                                if (showSettings) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
-                            )
+                            DevicePulseAppLogo()
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(R.string.app_name),
+                                    style = MaterialTheme.typography.titleLarge,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    if (active) stringResource(R.string.status_recording) else stringResource(R.string.status_offline),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            val settingsDesc = stringResource(R.string.btn_settings)
+                            FilledTonalIconButton(
+                                onClick = { showSettings = !showSettings },
+                                colors = IconButtonDefaults.filledTonalIconButtonColors(
+                                    containerColor = if (showSettings) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.primaryContainer,
+                                    contentColor = if (showSettings) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            ) {
+                                PulseGlyph(
+                                    "settings",
+                                    Modifier.size(22.dp).semantics { contentDescription = settingsDesc },
+                                    if (showSettings) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onPrimaryContainer
+                                )
+                            }
                         }
                     }
                 }

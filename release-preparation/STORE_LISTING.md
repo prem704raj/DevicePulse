@@ -1,6 +1,7 @@
 # Store listing copy — publisher review
 
-Developer/publisher: **Realbon**  
+Developer/publisher: **Realbon**
+
 Support/privacy: developeraisteps@gmail.com
 
 ## App name

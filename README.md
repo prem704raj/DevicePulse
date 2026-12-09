@@ -53,6 +53,8 @@ Power is **net battery power**, not adapter input wattage. The app does not iden
 
 Offline-only: no `INTERNET` or `MANAGE_EXTERNAL_STORAGE` permissions, accounts, ads or analytics. Room/DataStore records stay local; automatic cloud backup/device transfer remain disabled. Export/share can send selected records to another app/document provider.
 
+Publisher: **Realbon**. Support/privacy: **developeraisteps@gmail.com**. [Public privacy policy](https://prem704raj.github.io/DevicePulse/privacy.html). Release builds use `PRIVACY_POLICY_URL` to expose this policy in Settings; see the signing guide for the final build command.
+
 ## Roadmap
 
 1. **Release gate:** test API 26/30/33/36, five OEM families, 24-hour recording and overnight alarms; deny/revoke permissions, rotate/recreate screens, 200% font and dark/light layouts. Measure startup, memory and battery overhead; require no data loss and no critical crashes before release. Complete privacy and signing review.

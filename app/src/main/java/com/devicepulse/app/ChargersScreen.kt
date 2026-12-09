@@ -18,6 +18,7 @@ private fun setupDisplayName(p: ChargerProfile): String =
     if (p.cable.isBlank()) p.charger else "${p.charger} / ${p.cable}"
 
 @Composable
+@OptIn(ExperimentalLayoutApi::class)
 internal fun ChargersScreen(
     vm: PulseViewModel,
     samples: List<Sample>,
@@ -264,7 +265,10 @@ internal fun ChargersScreen(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         listOf("65W USB-PD", "Original", "Wireless Pad").forEach { preset ->
                             SuggestionChip(onClick = { if (charger.isBlank()) charger = preset }, label = { Text(preset) })
                         }
