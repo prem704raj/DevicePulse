@@ -4,6 +4,8 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -16,9 +18,13 @@ data class ImportResult(
     val daysAdded: Int,
     val sessionsAdded: Int,
     val gapsAdded: Int,
-    val samplesAdded: Int
+    val samplesAdded: Int,
+    val cableTestsAdded: Int = 0,
+    val settingsRestored: Boolean = false,
+    val warning: String? = null,
+    val dischargePeriodsAdded: Int = 0
 ) {
-    val totalAdded: Int get() = profilesAdded + daysAdded + sessionsAdded + gapsAdded + samplesAdded
+    val totalAdded: Int get() = profilesAdded + daysAdded + sessionsAdded + gapsAdded + samplesAdded + cableTestsAdded + dischargePeriodsAdded
 }
 
 class HistoryImporter(private val context: Context, private val db: PulseDb) {
@@ -26,11 +32,22 @@ class HistoryImporter(private val context: Context, private val db: PulseDb) {
         private const val MAX_BYTES = 50L * 1024 * 1024
     }
 
-    suspend fun import(uri: Uri): ImportResult = withContext(Dispatchers.IO) {
+    suspend fun import(uri: Uri, restoreSettings: Boolean = false, expectedDigest: String? = null): ImportResult = withContext(Dispatchers.IO) {
         val raw = context.contentResolver.openInputStream(uri)?.use { stream ->
             readBoundedUtf8(stream)
         } ?: throw IllegalStateException("Unable to open the selected backup file.")
-        importJson(raw)
+        check(expectedDigest == null || backupDigest(raw) == expectedDigest) { "Backup changed after preview. Select it again." }
+        importJson(raw, restoreSettings)
+    }
+
+    suspend fun preview(uri: Uri): BackupPreview = withContext(Dispatchers.IO) {
+        val raw = context.contentResolver.openInputStream(uri)?.use(::readBoundedUtf8)
+            ?: error("Unable to open backup")
+        val root = JSONObject(raw)
+        val counts = listOf("battery_samples", "charging_sessions", "daily_summaries", "charger_profiles", "cable_tests", "discharge_history")
+            .associateWith { root.optJSONArray(it)?.length() ?: 0 }
+        require(counts.keys.any { root.has(it) }) { "Not a recognized battery history backup" }
+        BackupPreview(counts, root.has("app_settings"), backupDigest(raw))
     }
 
     private fun readBoundedUtf8(input: InputStream): String {
@@ -47,21 +64,21 @@ class HistoryImporter(private val context: Context, private val db: PulseDb) {
         return out.toString(Charsets.UTF_8.name())
     }
 
-    internal suspend fun importJson(jsonText: String): ImportResult {
+    internal suspend fun importJson(jsonText: String, restoreSettings: Boolean = false): ImportResult {
         val root = JSONObject(jsonText)
         val meta = root.optJSONArray("metadata")
         if (meta != null) {
             val version = (0 until meta.length())
-                .map { meta.getJSONObject(it) }
+                .mapNotNull { meta.optJSONObject(it) }
                 .firstOrNull { it.optString("key") == "format_version" }
                 ?.optString("value")
             if (version != null && version != "1") {
                 throw IllegalArgumentException("Unsupported backup format version: $version")
             }
         }
-        val hasKnownTable = listOf("battery_samples", "charging_sessions", "daily_summaries", "charger_profiles", "recording_gaps")
+        val hasKnownTable = listOf("battery_samples", "charging_sessions", "daily_summaries", "charger_profiles", "recording_gaps", "cable_tests", "discharge_history")
             .any { root.has(it) }
-        require(hasKnownTable) { "File is not a recognized DevicePulse JSON backup." }
+        require(hasKnownTable) { "File is not a recognized Charge Monitor JSON backup." }
 
         val dao = db.dao()
         var profilesAdded = 0
@@ -69,18 +86,34 @@ class HistoryImporter(private val context: Context, private val db: PulseDb) {
         var sessionsAdded = 0
         var gapsAdded = 0
         var samplesAdded = 0
+        var cableTestsAdded = 0
+        var dischargePeriodsAdded = 0
 
         db.withTransaction {
+            val oldDischarges = dao.dischargeHistory().first().map { it.startWall }.toMutableSet()
+            val periods = root.optJSONArray("discharge_history") ?: JSONArray()
+            for (i in 0 until periods.length()) {
+                currentCoroutineContext().ensureActive()
+                val obj = periods.optJSONObject(i) ?: continue
+                val start = obj.optLong("startWall", -1); val end = obj.optLong("endWall", -1)
+                if (start < 0 || end <= start || start in oldDischarges) continue
+                val on = obj.optLong("screenOnMs", -1); val off = obj.optLong("screenOffMs", -1)
+                if (on < 0 || off < 0 || on > end - start || off > end - start - on) continue
+                val from = obj.optNullableInt("startLevel"); val to = obj.optNullableInt("endLevel")
+                if (from != null && from !in 0..100 || to != null && to !in 0..100) continue
+                dao.putDischargeRecord(DischargeRecord(start, end, from, to, on, off, obj.optString("reason", "Restored").take(80)))
+                oldDischarges += start; dischargePeriodsAdded++
+            }
             val existingProfiles = dao.allProfiles().associateBy { it.charger to it.cable }.toMutableMap()
             val profileIdMap = mutableMapOf<Long, Long>()
             val profilesArray = root.optJSONArray("charger_profiles") ?: JSONArray()
             for (i in 0 until profilesArray.length()) {
                 currentCoroutineContext().ensureActive()
-                val obj = profilesArray.getJSONObject(i)
+                val obj = profilesArray.optJSONObject(i) ?: continue
                 val oldId = obj.optLong("id", -1L)
                 val charger = obj.optString("charger").trim().take(80)
                 val cable = obj.optString("cable").trim().take(80)
-                if (charger.isEmpty() || cable.isEmpty()) continue
+                if (charger.isEmpty()) continue
                 val existing = existingProfiles[charger to cable]
                 val newId = if (existing != null) {
                     existing.id
@@ -96,9 +129,11 @@ class HistoryImporter(private val context: Context, private val db: PulseDb) {
             val daysArray = root.optJSONArray("daily_summaries") ?: JSONArray()
             for (i in 0 until daysArray.length()) {
                 currentCoroutineContext().ensureActive()
-                val obj = daysArray.getJSONObject(i)
+                val obj = daysArray.optJSONObject(i) ?: continue
                 val day = obj.optLong("local_epoch_day", Long.MIN_VALUE)
-                if (day == Long.MIN_VALUE || dao.day(day) != null) continue
+                if (day == Long.MIN_VALUE) continue
+                val existingDay = dao.day(day)
+                if (existingDay != null && existingDay.observedMs >= obj.optLong("observed_ms", 0L)) continue
                 dao.putDay(
                     Daily(
                         day = day,
@@ -133,13 +168,17 @@ class HistoryImporter(private val context: Context, private val db: PulseDb) {
             val sessionsArray = root.optJSONArray("charging_sessions") ?: JSONArray()
             for (i in 0 until sessionsArray.length()) {
                 currentCoroutineContext().ensureActive()
-                val obj = sessionsArray.getJSONObject(i)
+                val obj = sessionsArray.optJSONObject(i) ?: continue
                 val oldId = obj.optLong("id", -1L)
                 val startWall = obj.optLong("start_epoch_ms", -1L)
                 val endWall = obj.optLong("end_epoch_ms", -1L)
                 val plug = obj.optInt("plug_code", -1)
                 if (startWall <= 0 || endWall < startWall || plug < 0) continue
-                if (dao.countSession(startWall, endWall, plug) > 0) continue
+                val existingId = dao.findSessionId(startWall, endWall, plug)
+                if (existingId != null) {
+                    if (oldId > 0) sessionIdMap[oldId] = existingId
+                    continue
+                }
                 val mappedProfile = obj.optNullableLong("profile_id")?.let { profileIdMap[it] }
                 val newId = dao.session(
                     Session(
@@ -171,10 +210,30 @@ class HistoryImporter(private val context: Context, private val db: PulseDb) {
                 sessionsAdded++
             }
 
+            val testArray = root.optJSONArray("cable_tests") ?: JSONArray()
+            val existingTests = dao.cableTests().first().map { it.completedAtWall }.toSet()
+            for (i in 0 until testArray.length()) {
+                currentCoroutineContext().ensureActive()
+                val obj = testArray.optJSONObject(i) ?: continue
+                val wall = obj.optLong("completedAtWall", -1)
+                val avg = obj.optDouble("avgW", Double.NaN)
+                val peak = obj.optDouble("peakW", Double.NaN)
+                val min = obj.optDouble("minW", Double.NaN)
+                if (wall <= 0 || wall in existingTests || !avg.isFinite() || !peak.isFinite() || !min.isFinite() || min < 0 || avg < min || peak < avg || peak > 200) continue
+                dao.putCableTest(CableTestRecord(wall, peak, avg, min, obj.optInt("stabilityPct").coerceIn(0,100),
+                    obj.optNullableDouble("startTempC"), obj.optNullableDouble("endTempC"), obj.optNullableDouble("avgMa"),
+                    obj.optNullableInt("plug"), obj.optInt("sampleCount").coerceIn(0,1000), obj.optNullableInt("startLevel"), obj.optNullableInt("endLevel"),
+                    obj.optLong("durationMs").coerceIn(0,60_000), obj.optInt("screenOnSamples").coerceIn(0,1000),
+                    obj.optInt("dualCell") == 1, obj.optString("currentUnitMode", "Auto").take(16), obj.optInt("invertSign") == 1,
+                    obj.optString("verdictLabel").take(80), obj.optString("charger").take(80), obj.optString("cable").take(80)))
+                cableTestsAdded++
+            }
+            dao.pruneCableTests()
+
             val gapsArray = root.optJSONArray("recording_gaps") ?: JSONArray()
             for (i in 0 until gapsArray.length()) {
                 currentCoroutineContext().ensureActive()
-                val obj = gapsArray.getJSONObject(i)
+                val obj = gapsArray.optJSONObject(i) ?: continue
                 val after = obj.optLong("after_epoch_ms", -1L)
                 val before = obj.optLong("before_epoch_ms", -1L)
                 val reason = obj.optNullableString("reason") ?: continue
@@ -186,7 +245,7 @@ class HistoryImporter(private val context: Context, private val db: PulseDb) {
             val samplesArray = root.optJSONArray("battery_samples") ?: JSONArray()
             for (i in 0 until samplesArray.length()) {
                 currentCoroutineContext().ensureActive()
-                val obj = samplesArray.getJSONObject(i)
+                val obj = samplesArray.optJSONObject(i) ?: continue
                 val wall = obj.optLong("timestamp_epoch_ms", -1L)
                 val elapsed = obj.optLong("elapsed_realtime_ms", -1L)
                 val runId = obj.optNullableString("recording_run_id") ?: continue
@@ -214,7 +273,15 @@ class HistoryImporter(private val context: Context, private val db: PulseDb) {
                 samplesAdded++
             }
         }
-        return ImportResult(profilesAdded, daysAdded, sessionsAdded, gapsAdded, samplesAdded)
+        val settingsRows = root.optJSONArray("app_settings")
+        var settingsRestored = false
+        var warning: String? = null
+        if (restoreSettings && settingsRows != null) {
+            try { SettingsStore(context).restoreBackup(settingsRows); settingsRestored = true }
+            catch (e: CancellationException) { throw e }
+            catch (_: Exception) { warning = "History restored, but settings could not be restored." }
+        }
+        return ImportResult(profilesAdded, daysAdded, sessionsAdded, gapsAdded, samplesAdded, cableTestsAdded, settingsRestored, warning, dischargePeriodsAdded)
     }
 
     private fun JSONObject.optNullableInt(key: String): Int? =
@@ -239,3 +306,9 @@ class HistoryImporter(private val context: Context, private val db: PulseDb) {
         }
     }
 }
+
+data class BackupPreview(val counts: Map<String, Int>, val hasSettings: Boolean, val digest: String)
+data class PendingRestore(val uri: Uri, val preview: BackupPreview)
+
+private fun backupDigest(raw: String): String = java.security.MessageDigest.getInstance("SHA-256")
+    .digest(raw.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }

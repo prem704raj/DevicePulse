@@ -21,6 +21,7 @@ import androidx.room.Update
 import androidx.room.Upsert
 import androidx.room.migration.AutoMigrationSpec
 import androidx.room.withTransaction
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -133,6 +134,12 @@ data class Gap(
 
 @Dao
 interface PulseDao {
+    @androidx.room.Upsert suspend fun putCableTest(test: CableTestRecord)
+    @Query("SELECT * FROM cable_tests ORDER BY completedAtWall DESC LIMIT 1000") fun cableTests(): Flow<List<CableTestRecord>>
+    @Query("UPDATE cable_tests SET charger = :charger, cable = :cable WHERE completedAtWall = :wall") suspend fun nameCableTest(wall: Long, charger: String, cable: String)
+    @Query("DELETE FROM cable_tests WHERE completedAtWall = :wall") suspend fun deleteCableTest(wall: Long)
+    @Query("DELETE FROM cable_tests") suspend fun clearCableTests()
+    @Query("DELETE FROM cable_tests WHERE completedAtWall NOT IN (SELECT completedAtWall FROM cable_tests ORDER BY completedAtWall DESC LIMIT 1000)") suspend fun pruneCableTests()
     @Insert suspend fun sample(s: Sample): Long
     @Insert suspend fun session(s: Session): Long
     @Update suspend fun update(s: Session)
@@ -140,9 +147,11 @@ interface PulseDao {
     @Query("SELECT * FROM samples ORDER BY id DESC LIMIT 1") suspend fun last(): Sample?
     @Query("SELECT * FROM sessions WHERE endReason IS NULL ORDER BY id DESC LIMIT 1") suspend fun active(): Session?
     @Query("SELECT * FROM samples ORDER BY id DESC LIMIT 6000") fun samples(): Flow<List<Sample>>
+    @Query("SELECT * FROM samples WHERE wall >= :start AND wall <= :end ORDER BY wall ASC LIMIT 20000") suspend fun nightSamples(start: Long, end: Long): List<Sample>
+    @Query("SELECT * FROM samples WHERE wall >= :sinceWall ORDER BY wall DESC LIMIT 50000") suspend fun rangeSamplesSince(sinceWall: Long): List<Sample>
     @Query("SELECT * FROM sessions ORDER BY id DESC LIMIT 3001") fun sessions(): Flow<List<Session>>
-    @Query("SELECT * FROM gaps ORDER BY id DESC LIMIT 100") fun gaps(): Flow<List<Gap>>
     @Query("SELECT * FROM samples WHERE sessionId = :id ORDER BY id DESC LIMIT 20000") fun sessionSamples(id: Long): Flow<List<Sample>>
+    @Query("SELECT * FROM gaps ORDER BY id DESC LIMIT 3000") fun gaps(): Flow<List<Gap>>
     @Query("SELECT * FROM daily ORDER BY day DESC LIMIT 730") fun days(): Flow<List<Daily>>
     @Query("SELECT * FROM daily WHERE day = :day") suspend fun day(day: Long): Daily?
     @Upsert suspend fun putDay(day: Daily)
@@ -166,10 +175,16 @@ interface PulseDao {
     @Query("DELETE FROM gaps") suspend fun clearGaps()
     @Query("SELECT COUNT(*) FROM samples WHERE wall = :wall AND elapsed = :elapsed AND runId = :runId")
     suspend fun countSample(wall: Long, elapsed: Long, runId: String): Int
+    @Query("SELECT id FROM sessions WHERE startWall = :startWall AND endWall = :endWall AND plug = :plug LIMIT 1")
+    suspend fun findSessionId(startWall: Long, endWall: Long, plug: Int): Long?
     @Query("SELECT COUNT(*) FROM sessions WHERE startWall = :startWall AND endWall = :endWall AND plug = :plug")
     suspend fun countSession(startWall: Long, endWall: Long, plug: Int): Int
     @Query("SELECT COUNT(*) FROM gaps WHERE afterWall = :afterWall AND beforeWall = :beforeWall")
     suspend fun countGap(afterWall: Long, beforeWall: Long): Int
+    @Upsert suspend fun putDischargeRecord(record: DischargeRecord)
+    @Query("SELECT * FROM discharge_history ORDER BY endWall DESC LIMIT 1000") fun dischargeHistory(): Flow<List<DischargeRecord>>
+    @Query("DELETE FROM discharge_history") suspend fun clearDischargeHistory()
+    @Query("DELETE FROM discharge_history WHERE startWall NOT IN (SELECT startWall FROM discharge_history ORDER BY endWall DESC LIMIT 1000)") suspend fun pruneDischargeHistory()
     @Query("SELECT * FROM discharge_cycle WHERE id = 1") fun dischargeCycle(): Flow<DischargeCycle?>
     @Query("SELECT * FROM discharge_cycle WHERE id = 1") suspend fun getDischargeCycle(): DischargeCycle?
     @Upsert suspend fun putDischargeCycle(cycle: DischargeCycle)
@@ -180,14 +195,16 @@ interface PulseDao {
 class DropNetworkMigration : AutoMigrationSpec
 
 @Database(
-    entities = [Sample::class, Session::class, Gap::class, Daily::class, ChargerProfile::class, DischargeCycle::class],
-    version = 5,
+    entities = [Sample::class, Session::class, Gap::class, Daily::class, ChargerProfile::class, DischargeCycle::class, CableTestRecord::class, DischargeRecord::class],
+    version = 7,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2, spec = HistoryMigration::class),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4, spec = DropNetworkMigration::class),
-        AutoMigration(from = 4, to = 5)
+        AutoMigration(from = 4, to = 5),
+        AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 6, to = 7)
     ]
 )
 abstract class PulseDb : RoomDatabase() {
@@ -232,6 +249,9 @@ class Recorder(private val db: PulseDb) {
     private val lock = Mutex()
     private var agePruneSafe = true
 
+    private suspend fun archiveDischarge(c: DischargeCycle, reason: String) {
+        if (c.endWall > c.startWall && c.screenOnMs + c.screenOffMs >= 60_000) dao.putDischargeRecord(DischargeRecord.from(c, reason))
+    }
     fun newRun(): String = UUID.randomUUID().toString()
 
     private suspend fun accumulate(delta: Daily) {
@@ -301,8 +321,11 @@ class Recorder(private val db: PulseDb) {
                 r.plugged == false -> {
                     val prevReading = previous?.reading()
                     val cycle = when {
-                        continuous && prevReading?.plugged == true -> DischargeCycleMath.start(r)
-                        existingCycle == null -> DischargeCycleMath.start(r)
+                        continuous && prevReading?.plugged == true -> {
+                            if (existingCycle?.active == true) archiveDischarge(existingCycle, "Charging resumed")
+                            DischargeCycleMath.start(r)
+                        }
+                        existingCycle == null || !existingCycle.active -> DischargeCycleMath.start(r)
                         continuous && prevReading?.plugged == false ->
                             DischargeCycleMath.add(existingCycle, prevReading, r, screenTransition)
                         else -> existingCycle.copy(endWall = r.wall, endLevel = r.level, endChargeUah = r.chargeUah, active = true)
@@ -310,6 +333,7 @@ class Recorder(private val db: PulseDb) {
                     dao.putDischargeCycle(cycle)
                 }
                 r.plugged == true && existingCycle != null && existingCycle.active -> {
+                    archiveDischarge(existingCycle, "Charging resumed")
                     dao.putDischargeCycle(existingCycle.copy(active = false))
                 }
             }
@@ -382,11 +406,14 @@ class Recorder(private val db: PulseDb) {
             dao.clearDays()
             dao.clearGaps()
             dao.clearDischargeCycle()
+            dao.clearDischargeHistory()
+            dao.clearCableTests()
         }
     }
 
     suspend fun resetDischargeCycle(r: Reading?) = lock.withLock {
         db.withTransaction {
+            dao.getDischargeCycle()?.let { archiveDischarge(it, "Reset by user") }
             if (r != null) dao.putDischargeCycle(DischargeCycleMath.start(r).copy(active = r.plugged == false))
             else dao.clearDischargeCycle()
         }
@@ -395,6 +422,7 @@ class Recorder(private val db: PulseDb) {
     suspend fun prune(days: Int) = lock.withLock {
         db.withTransaction {
             val cutoff = if (agePruneSafe) System.currentTimeMillis() - days * 86_400_000L else Long.MIN_VALUE
+            dao.pruneDischargeHistory()
             dao.pruneSamples(cutoff)
             dao.pruneSessions(if (agePruneSafe) System.currentTimeMillis() - 365 * 86_400_000L else Long.MIN_VALUE)
             dao.pruneGaps(cutoff)
@@ -411,6 +439,7 @@ class SettingsStore(private val context: Context) {
     private val lba = booleanPreferencesKey("lowBatteryAlert")
     private val lbl = intPreferencesKey("lowBatteryLimit")
     private val ha = booleanPreferencesKey("heatAlert")
+    private val uda = booleanPreferencesKey("unusualDrainAlert")
     private val hl = intPreferencesKey("heatLimit")
     private val iv = intPreferencesKey("interval")
     private val th = stringPreferencesKey("theme")
@@ -429,18 +458,52 @@ class SettingsStore(private val context: Context) {
     private val fa = booleanPreferencesKey("fullAlert")
     private val rc = booleanPreferencesKey("repeatChargeAlert")
     private val wt = stringPreferencesKey("widgetTheme")
+    private val sic = booleanPreferencesKey("siliconCarbonBattery")
+    private val aca = booleanPreferencesKey("audibleChargeAlarm")
+    private val cav = booleanPreferencesKey("chargeAlarmVibrate")
+    private val afi = booleanPreferencesKey("alarmFadeIn")
+    private val asu = stringPreferencesKey("alarmSoundUri")
+    private val cum = stringPreferencesKey("currentUnitMode")
+    private val ics = booleanPreferencesKey("invertCurrentSign")
+    private val diagResults = stringPreferencesKey("diagnosticOutcomes")
+    private val onboardingDone = booleanPreferencesKey("onboardingCompleted")
+
+    private val portableInts get() = listOf(cl, lbl, hl, iv, cap, coll, qhs, qheEnd)
+    private val portableBooleans get() = listOf(ca, lba, ha, uda, dc, am, cola, qhe, dcb, pcm, fa, rc, sic, aca, cav, afi, ics)
+    private val portableStrings get() = listOf(th, sim, tu, wt, cum, diagResults)
+
+    suspend fun exportBackup(): Map<String, Any> = context.pulseSettings.data.first().asMap()
+        .filterKeys { key -> key in portableInts || key in portableBooleans || key in portableStrings }
+        .mapKeys { it.key.name }
+
+    suspend fun restoreBackup(rows: org.json.JSONArray) {
+        val incoming = (0 until rows.length()).mapNotNull { rows.optJSONObject(it) }
+            .associate { it.optString("key") to it.opt("value") }
+        // Ringtone URIs are device-specific and are never restored.
+        context.pulseSettings.edit { target ->
+            portableInts.forEach { key ->
+                target.remove(key)
+                (incoming[key.name] as? Number)?.toLong()?.takeIf { it in Int.MIN_VALUE.toLong()..Int.MAX_VALUE.toLong() }
+                    ?.let { target[key] = it.toInt() }
+            }
+            portableBooleans.forEach { key -> target.remove(key); (incoming[key.name] as? Boolean)?.let { target[key] = it } }
+            portableStrings.forEach { key -> target.remove(key); (incoming[key.name] as? String)?.takeIf { it.length <= 100_000 }?.let { target[key] = it } }
+            target.remove(asu)
+        }
+    }
 
     val flow = context.pulseSettings.data.map { p ->
         Preferences(
-            chargeAlert = p[ca] ?: true,
+            chargeAlert = p[ca] ?: false,
             chargeLimit = (p[cl] ?: 80).coerceIn(50, 100),
             lowBatteryAlert = p[lba] ?: false,
             lowBatteryLimit = (p[lbl] ?: 20).coerceIn(5, 40),
             heatAlert = p[ha] ?: true,
+            unusualDrainAlert = p[uda] ?: false,
             heatLimit = (p[hl] ?: 42).coerceIn(30, 55),
             intervalSec = (p[iv] ?: 15).coerceIn(5, 60),
             theme = p[th] ?: "System",
-            dynamicColor = p[dc] ?: true,
+            dynamicColor = p[dc] ?: false,
             amoledDark = p[am] ?: false,
             designCapacityMah = p[cap]?.takeIf { it in 500..40000 },
             coldAlert = p[cola] ?: false,
@@ -454,8 +517,37 @@ class SettingsStore(private val context: Context) {
             tempUnit = p[tu]?.takeIf { it in setOf("C", "F") } ?: "C",
             fullAlert = p[fa] ?: false,
             repeatChargeAlert = p[rc] ?: false,
-            widgetTheme = p[wt]?.takeIf { it in setOf("Dark", "Light", "Transparent") } ?: "Dark"
+            widgetTheme = p[wt]?.takeIf { it in setOf("Dark", "Light", "Transparent") } ?: "Dark",
+            siliconCarbonBattery = p[sic] ?: false,
+            audibleChargeAlarm = p[aca] ?: true,
+            chargeAlarmVibrate = p[cav] ?: true,
+            alarmFadeIn = p[afi] ?: false,
+            alarmSoundUri = p[asu]?.takeIf { it.isNotBlank() },
+            currentUnitMode = p[cum]?.takeIf { it in setOf("Auto", "uA", "mA") } ?: "Auto",
+            invertCurrentSign = p[ics] ?: false
         )
+    }
+
+    val diagnosticOutcomesFlow: Flow<Map<HardwareTestId, HardwareTestOutcome>> =
+        context.pulseSettings.data.map { p -> DiagnosticPersistence.decode(p[diagResults]) }
+
+    suspend fun saveTestOutcome(id: HardwareTestId, outcome: HardwareTestOutcome) {
+        context.pulseSettings.edit { prefs ->
+            val updated = DiagnosticPersistence.decode(prefs[diagResults]).toMutableMap()
+            updated[id] = outcome
+            prefs[diagResults] = DiagnosticPersistence.encode(updated)
+        }
+    }
+
+    suspend fun clearTestOutcomes() {
+        context.pulseSettings.edit { it.remove(diagResults) }
+    }
+
+    val onboardingCompletedFlow: Flow<Boolean> =
+        context.pulseSettings.data.map { p -> p[onboardingDone] ?: false }
+
+    suspend fun completeOnboarding() {
+        context.pulseSettings.edit { it[onboardingDone] = true }
     }
 
     suspend fun save(p: Preferences) {
@@ -465,6 +557,7 @@ class SettingsStore(private val context: Context) {
             it[lba] = p.lowBatteryAlert
             it[lbl] = p.lowBatteryLimit
             it[ha] = p.heatAlert
+            it[uda] = p.unusualDrainAlert
             it[hl] = p.heatLimit
             it[iv] = p.intervalSec
             it[th] = p.theme
@@ -483,6 +576,13 @@ class SettingsStore(private val context: Context) {
             it[fa] = p.fullAlert
             it[rc] = p.repeatChargeAlert
             it[wt] = p.widgetTheme
+            it[sic] = p.siliconCarbonBattery
+            it[aca] = p.audibleChargeAlarm
+            it[cav] = p.chargeAlarmVibrate
+            it[afi] = p.alarmFadeIn
+            if (p.alarmSoundUri.isNullOrBlank()) it.remove(asu) else it[asu] = p.alarmSoundUri
+            it[cum] = p.currentUnitMode
+            it[ics] = p.invertCurrentSign
         }
     }
 }

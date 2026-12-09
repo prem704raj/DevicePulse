@@ -37,7 +37,7 @@ class MeasurementsTest {
     }
     @Test fun thresholdAlertsAreLatchedAndRearmed() {
         val gate=AlertGate()
-        val p=Preferences()
+        val p=Preferences(chargeAlert = true)
         assertTrue(gate.evaluate(reading(level=79),p).isEmpty())
         assertEquals(listOf(Alert.CHARGE,Alert.HEAT),gate.evaluate(reading(level=80,temperature=42.0),p))
         assertTrue(gate.evaluate(reading(level=90,temperature=43.0),p).isEmpty())
@@ -122,5 +122,66 @@ class MeasurementsTest {
         // Unplug clears repeat & full latches
         assertTrue(gate.evaluate(reading(elapsed = 120_000, level = 99, plug = 0), p).isEmpty())
         assertEquals(listOf(Alert.CHARGE), gate.evaluate(reading(elapsed = 125_000, level = 85, plug = 1), p))
+    }
+
+    @Test fun oemCurrentCalibrationHandlesMaUnitsAndInvertedPolarity() {
+        // 1. Single 5 mA (5000 µA) reading during 100% trickle charge, 80% hold, or low standby drain on a µA phone MUST NOT be multiplied by 1000
+        assertEquals(5000, CurrentCalibration.normalizeToUa(5000, plug = 1, status = 2, unitMode = "Auto", invertSign = false, level = 100))
+        assertEquals(5000, CurrentCalibration.normalizeToUa(5000, plug = 1, status = 4, unitMode = "Auto", invertSign = false, level = 80))
+        assertEquals(-5000, CurrentCalibration.normalizeToUa(-5000, plug = 0, status = 3, unitMode = "Auto", invertSign = false, level = 65))
+        assertEquals(5000, CurrentCalibration.normalizeToUa(5000, plug = 1, status = 2, unitMode = "Auto", invertSign = false, level = 50))
+        assertNull(CurrentCalibration.detectMismatch(5000, plug = 1, status = 2, preferences = Preferences(), level = 100))
+        assertNull(CurrentCalibration.detectMismatch(-5000, plug = 0, status = 3, preferences = Preferences(), level = 65))
+
+        // 2. Once a phone has ever reported > 20,000 µA, Auto stays strictly µA even across consecutive 5000 µA trickle readings below 90%
+        var microampObs = CurrentScaleObservation()
+        microampObs = microampObs.observe(rawCurrent = 1_800_000, plug = 1, status = 2, level = 45)
+        repeat(5) {
+            microampObs = microampObs.observe(rawCurrent = 5000, plug = 1, status = 2, level = 80)
+        }
+        assertTrue(microampObs.seenMicroampMagnitude)
+        assertFalse(microampObs.autoDetectedMa)
+        assertEquals(5000, CurrentCalibration.normalizeToUa(5000, plug = 1, status = 2, unitMode = "Auto", invertSign = false, level = 80, observation = microampObs))
+        assertNull(CurrentCalibration.detectMismatch(5000, plug = 1, status = 2, preferences = Preferences(currentUnitMode = "uA"), level = 80, observation = microampObs))
+
+        // 3. Magnitude-only observations must not silently scale sensor units.
+        var maObs = CurrentScaleObservation()
+        maObs = maObs.observe(rawCurrent = 2500, plug = 1, status = 2, level = 40)
+        assertFalse(maObs.autoDetectedMa)
+        assertEquals(2500, CurrentCalibration.normalizeToUa(2500, plug = 1, status = 2, unitMode = "Auto", invertSign = false, level = 40, observation = maObs))
+        maObs = maObs.observe(rawCurrent = 2500, plug = 1, status = 2, level = 41)
+        assertFalse(maObs.autoDetectedMa)
+        maObs = maObs.observe(rawCurrent = 2500, plug = 1, status = 2, level = 42)
+        assertTrue(maObs.autoDetectedMa)
+        assertEquals(2500, CurrentCalibration.normalizeToUa(2500, plug = 1, status = 2, unitMode = "Auto", invertSign = false, level = 42, observation = maObs))
+
+        // A persistent low-current observation remains a hint; automatic readings keep documented µA units.
+        val maAt95 = maObs.observe(rawCurrent = 400, plug = 1, status = 2, level = 95)
+        assertTrue(maAt95.autoDetectedMa)
+        assertEquals(400, CurrentCalibration.normalizeToUa(400, plug = 1, status = 2, unitMode = "Auto", invertSign = false, level = 95, observation = maAt95))
+        val maUnplugged = maAt95.observe(rawCurrent = -350, plug = 0, status = 3, level = 94)
+        assertTrue(maUnplugged.autoDetectedMa)
+        assertEquals(-350, CurrentCalibration.normalizeToUa(-350, plug = 0, status = 3, unitMode = "Auto", invertSign = false, level = 94, observation = maUnplugged))
+        val unlatchedByMicroamp = maUnplugged.observe(rawCurrent = 25_000, plug = 1, status = 2, level = 50)
+        assertTrue(unlatchedByMicroamp.seenMicroampMagnitude)
+        assertFalse(unlatchedByMicroamp.autoDetectedMa)
+        assertEquals(5000, CurrentCalibration.normalizeToUa(5000, plug = 1, status = 2, unitMode = "Auto", invertSign = false, level = 50, observation = unlatchedByMicroamp))
+
+        // Force µA on a confirmed mA-reporting kernel triggers mA recommendation; >=90% does not
+        val unitHint = CurrentCalibration.detectMismatch(rawCurrent = 2500, plug = 1, status = 2, preferences = Preferences(currentUnitMode = "uA"), level = 42, observation = maObs)
+        assertNotNull(unitHint)
+        assertEquals("mA", unitHint!!.suggestedUnitMode)
+        assertNull(CurrentCalibration.detectMismatch(rawCurrent = 2500, plug = 1, status = 2, preferences = Preferences(currentUnitMode = "uA"), level = 95, observation = maObs))
+
+        // 4. Manual Force µA / Force mA overrides always apply deterministically
+        assertEquals(2500, CurrentCalibration.normalizeToUa(2500, plug = 1, status = 2, unitMode = "uA", invertSign = false, level = 42, observation = maObs))
+        assertEquals(2_500_000, CurrentCalibration.normalizeToUa(2500, plug = 1, status = 2, unitMode = "mA", invertSign = false, level = 95))
+
+        // 5. Inverted polarity while charging (negative raw value) gets flagged with suggested invertSign = true
+        val invertedHint = CurrentCalibration.detectMismatch(rawCurrent = -2_000_000, plug = 1, status = 2, preferences = Preferences(), level = 50)
+        assertNotNull(invertedHint)
+        assertEquals(true, invertedHint!!.suggestedInvertSign)
+        assertEquals(2_000_000, CurrentCalibration.normalizeToUa(-2_000_000, plug = 1, status = 2, unitMode = "Auto", invertSign = true, level = 50))
+        assertNull(CurrentCalibration.detectMismatch(rawCurrent = -2_000_000, plug = 1, status = 2, preferences = Preferences(invertCurrentSign = true), level = 50))
     }
 }

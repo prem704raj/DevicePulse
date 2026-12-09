@@ -9,22 +9,47 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 
 private fun setupDisplayName(p: ChargerProfile): String =
     if (p.cable.isBlank()) p.charger else "${p.charger} / ${p.cable}"
 
 @Composable
 internal fun ChargersScreen(
+    vm: PulseViewModel,
+    samples: List<Sample>,
+    days: List<Daily>?,
+    detail: SessionDetail,
     profiles: List<ChargerProfile>,
     sessions: List<Session>,
     attributed: List<Session>,
+    rangeReport: BatteryRangeReport,
+    cableTest: CableTestState,
+    plugged: Boolean,
+    monitoringActive: Boolean,
     dualCell: Boolean = false,
+    partialCapacity: Boolean = false,
     tempUnit: String = "C",
+    selectedSessionId: Long?,
+    onSelectSession: (Long?) -> Unit,
+    deleteSession: (Long) -> Unit,
+    openSettings: () -> Unit,
+    onStartCableTest: () -> Unit,
+    onCancelCableTest: () -> Unit,
+    onSelectRange: (Int, Int) -> Unit,
+    onSwapRange: () -> Unit,
+    onStartMonitoring: () -> Unit,
+    onRefreshUsageAccess: () -> Unit,
     addProfile: (String, String) -> Unit,
     deleteProfile: (Long) -> Unit,
     attribute: (Long, Long?) -> Unit
 ) {
+    val cableHistory by vm.cableHistory.collectAsState()
+    var section by rememberSaveable { mutableStateOf("Tests & Setups") }
+    LaunchedEffect(Unit) { if (section !in listOf("Tests & Setups", "% Range")) section = "Tests & Setups" }
     var charger by rememberSaveable { mutableStateOf("") }
     var cable by rememberSaveable { mutableStateOf("") }
     var source by rememberSaveable { mutableStateOf("AC") }
@@ -38,7 +63,7 @@ internal fun ChargersScreen(
         else -> 1
     }
     val comparisons = remember(profiles, attributed, plug, dualCell) {
-        Comparisons.benchmark(profiles, attributed, plug, strictStandard = false, dualCell = dualCell)
+        Comparisons.benchmark(profiles, attributed, plug, strictStandard = true, dualCell = dualCell)
             .sortedByDescending { it.medianW ?: -1.0 }
     }
     val untaggedRecent = remember(sessions, profiles) {
@@ -46,17 +71,61 @@ internal fun ChargersScreen(
         else sessions.filter { it.profileId == null && it.endReason != null && it.endReason != "Interrupted" && it.durationMs >= 300_000 }.take(3)
     }
 
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f)) {
-                PulseHeading("Chargers Lab", "Compare charging speed & heat by charger")
+    Column(Modifier.fillMaxSize()) {
+        Column(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) {
+                    PulseHeading(
+                        stringResource(R.string.screen_chargers_title),
+                        stringResource(R.string.screen_chargers_subtitle)
+                    )
+                }
+                if (section == "Tests & Setups") {
+                    Button(onClick = { adding = true }) { Text("+ Add") }
+                }
             }
-            Button(onClick = { adding = true }) { Text("+ Add") }
+            Choices(
+                options = listOf("Tests & Setups", "% Range"),
+                current = section,
+                change = {
+                    section = it
+                }
+            )
         }
 
+        run {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                if (section == "Tests & Setups") {
+                CableTestCard(
+                    state = cableTest,
+                    plugged = plugged,
+                    tempUnit = tempUnit,
+                    onStart = onStartCableTest,
+                    onCancel = onCancelCableTest,
+                    onSaveProfile = vm::saveTestedProfile
+                )
+
+                }
+                if (section == "% Range") {
+                PercentageRangePanel(
+                    report = rangeReport,
+                    monitoringActive = monitoringActive,
+                    tempUnit = tempUnit,
+                    onSelectRange = onSelectRange,
+                    onSwapRange = onSwapRange,
+                    onStartMonitoring = onStartMonitoring,
+                    onRefreshUsageAccess = onRefreshUsageAccess
+                )
+
+                }
+                if (section == "Tests & Setups") {
+                CableTestHistoryPanel(cableHistory, tempUnit, vm::deleteCableTest)
         if (untaggedRecent.isNotEmpty()) {
             PulseCard {
                 PulseSection(
@@ -109,7 +178,7 @@ internal fun ChargersScreen(
                             Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         IconButton(onClick = { deleting = p }) {
-                            PulseGlyph("trash", Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+                            PulseGlyph("trash", Modifier.size(18.dp).semantics { contentDescription = "Delete ${p.charger}" }, MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -121,8 +190,8 @@ internal fun ChargersScreen(
         PulseCard {
             PulseSection(
                 "Speed & thermal leaderboard",
-                subtitle = "$source · Completed charges (>=15% gain, >=10 min)",
-                infoText = "Compares completed sessions gaining >=15% over >=10 minutes with >=75% power coverage. 1 charge is marked preliminary; 2+ uses the median."
+                subtitle = "$source · Comparable charges (10–30% → 70–90%, >=10 min)",
+                infoText = "Compares at least two uninterrupted charges per setup, starting at 10–30% and ending at 70–90%, with at least 80% sensor coverage and recorded temperature between 10°C and 45°C."
             )
             val maxW = comparisons.mapNotNull { it.medianW }.maxOrNull()?.coerceAtLeast(.01) ?: 1.0
             if (comparisons.isEmpty()) {
@@ -141,7 +210,7 @@ internal fun ChargersScreen(
                         val w = c.medianW
                         if (w == null) {
                             Text(
-                                "Assign a completed charge (>=15% gain, >=10 min) to benchmark.",
+                                "Assign two comparable completed charges (10–30% to 70–90%, at least 10 minutes) to compare this setup.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -167,6 +236,9 @@ internal fun ChargersScreen(
                             )
                         }
                     }
+                }
+            }
+        }
                 }
             }
         }

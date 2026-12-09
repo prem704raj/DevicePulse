@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,6 +39,9 @@ internal fun HistoryScreen(
     deleteSession: (Long) -> Unit = {},
     openSettings: () -> Unit
 ) {
+    val dischargePeriods by vm.dischargeHistory.collectAsState()
+    val currentDischarge by vm.dischargeCycle.collectAsState()
+    val overnight by vm.overnightReport.collectAsState()
     val ordered = remember(samples) { samples.reversed() }
     val session = sessions.firstOrNull { it.id == selectedSessionId }
     var tab by rememberSaveable { mutableStateOf("Summary") }
@@ -62,14 +67,19 @@ internal fun HistoryScreen(
     ) {
         if (session != null) {
             item {
-                TextButton(onClick = { onSelectSession(null) }) { Text("← All history") }
-                Text("Charging session", style = MaterialTheme.typography.headlineSmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = { onSelectSession(null) }, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back to history")
+                    }
+                    Text("Charging session", style = MaterialTheme.typography.headlineSmall)
+                }
             }
             item {
                 SessionCard(
                     s = session,
                     active = active,
                     dualCell = dualCell,
+                    partialCapacity = partialCapacity,
                     tempUnit = tempUnit,
                     onDelete = if (session.endReason != null) ({ deleting = session }) else null
                 )
@@ -98,7 +108,7 @@ internal fun HistoryScreen(
                     TextButton(onClick = openSettings) { Text("Backup") }
                 }
                 Spacer(Modifier.height(8.dp))
-                Choices(listOf("Summary", "Sessions"), tab) { tab = it }
+                Choices(listOf("Summary", "Sessions", "Between charges"), tab) { tab = it }
             }
             if (tab == "Sessions") {
                 item {
@@ -115,13 +125,23 @@ internal fun HistoryScreen(
                         s = s,
                         active = active,
                         dualCell = dualCell,
+                        partialCapacity = partialCapacity,
                         tempUnit = tempUnit,
                         profileLabel = label,
                         open = { onSelectSession(s.id) },
                         onDelete = if (s.endReason != null) ({ deleting = s }) else null
                     )
                 }
+            } else if (tab == "Between charges") {
+                item {
+                    PulseSection("Between charges", subtitle = "Recorded unplugged periods · up to 1,000 saved")
+                    currentDischarge?.takeIf { it.active }?.let { DischargeHistoryCard(DischargeRecord.from(it, "Current period")) }
+                    if (dischargePeriods.isEmpty()) PulseNote("Completed periods appear after you unplug, record battery use, then charge again. Gaps are shown as partial coverage.")
+                }
+                items(dischargePeriods, key = { "discharge-${it.startWall}" }) { DischargeHistoryCard(it) }
             } else {
+                item { WeeklySummaryCard(sessions, days.orEmpty()) }
+                item { OvernightReportCard(overnight) }
                 item {
                     if (days == null) {
                         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -158,16 +178,16 @@ internal fun SessionCard(
     s: Session,
     active: Boolean,
     dualCell: Boolean = false,
+    partialCapacity: Boolean = false,
     tempUnit: String = "C",
     profileLabel: String? = null,
     open: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null
 ) {
-    val quality = remember(s) { SessionQuality.score(s) }
     val offAvg = s.displayScreenOffAvgW(dualCell)
     val offPeak = s.displayScreenOffPeakW(dualCell)
-    val wear = remember(s.startLevel, s.endLevel) { WearMath.sessionWearCycles(s.startLevel, s.endLevel) }
-    val wearLabel = WearMath.label(wear)
+    val wear = remember(s.startLevel, s.endLevel) { ChargeThroughput.cycles(s.startLevel, s.endLevel) }
+    val wearLabel = wear?.let { "charge throughput" }
     val tempSuffix = Measurements.tempSuffix(tempUnit)
 
     PulseCard {
@@ -186,14 +206,17 @@ internal fun SessionCard(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                PulseStatus("Score $quality", quality >= 80)
             }
             Text("${timestamp(s.startWall)} → ${timestamp(s.endWall)}", style = MaterialTheme.typography.bodySmall)
+            val exclusion = CapacityEstimator.exclusionReason(s, partialCapacity, dualCell)
+            Text("Battery health reading", style = MaterialTheme.typography.titleSmall)
+            Text(if (open == null) exclusion ?: "Suitable for capacity estimation. The estimate uses up to 10 recent suitable charges and needs at least 3 consistent readings." else if (exclusion == null) "Suitable reading · open for details" else "Not used · open this charge to see why", style = MaterialTheme.typography.bodySmall)
+
             if (profileLabel != null || (wear != null && wearLabel != null)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     profileLabel?.let { PulseStatus("Setup: $it", true) }
                     if (wear != null && wearLabel != null) {
-                        PulseStatus("${String.format(Locale.getDefault(), "%.2f", wear)} cyc · $wearLabel", wear <= 0.30)
+                        PulseStatus("${String.format(Locale.getDefault(), "%.2f", wear)} cycles · $wearLabel", wear <= 0.30)
                     }
                 }
             }

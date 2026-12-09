@@ -1,13 +1,23 @@
 package com.devicepulse.app
 
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 
 @Composable
 internal fun PrivacyNotice() {
-    Text("100% offline & zero internet access", style = MaterialTheme.typography.titleMedium)
-    Text("DevicePulse does not declare the Android INTERNET permission. No telemetry, ads, or battery records can leave your device over the network.")
-    Text("Local data & backups", style = MaterialTheme.typography.titleMedium)
-    Text("Charging sessions, drain trends, and charger benchmarks are stored privately on your device with cloud auto-backup disabled. JSON backups and CSV session exports are saved only to a file location you explicitly pick.")
+    val uriHandler = LocalUriHandler.current
+    if (BuildConfig.PRIVACY_POLICY_URL.isNotBlank()) {
+        TextButton(onClick = { runCatching { uriHandler.openUri(BuildConfig.PRIVACY_POLICY_URL) } }) {
+            Text("Privacy policy")
+        }
+    }
+    Text("Offline-only battery monitoring", style = MaterialTheme.typography.titleMedium)
+    Text("Charge Monitor declares no internet permission and includes no accounts, ads, or analytics SDKs. Telemetry and diagnostics stay local on your device.")
+    Text("Local data & optional permissions", style = MaterialTheme.typography.titleMedium)
+    Text("Battery history, saved charging tests, preferences, and user-assisted self-test results are stored privately on this device. Automatic cloud backup is disabled. You can export and share records using Android's system pickers and share menu.")
+    Text("Optional Usage Access & notifications", style = MaterialTheme.typography.titleMedium)
+    Text("Optional Usage Access enables foreground app-time summaries inside recorded battery percentage ranges. Foreground time is not a measurement of per-app battery energy. Notifications are optional and used only for active monitoring status and charge, temperature or optional unusual idle-drain alerts.")
 }

@@ -21,6 +21,22 @@ internal fun DeviceScreen(
     sessions: List<Session> = emptyList(),
     preferences: Preferences = Preferences()
 ) {
+    Column(
+        Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        DeviceSpecsBody(vm = vm, reading = reading, sessions = sessions, preferences = preferences, showHeading = true)
+    }
+}
+
+@Composable
+internal fun DeviceSpecsBody(
+    vm: PulseViewModel,
+    reading: Reading?,
+    sessions: List<Session> = emptyList(),
+    preferences: Preferences = Preferences(),
+    showHeading: Boolean = false
+) {
     val context = LocalContext.current
     val hwState by vm.hardware.collectAsState()
     LaunchedEffect(Unit) { vm.refreshHardware() }
@@ -33,13 +49,14 @@ internal fun DeviceScreen(
         }
     }
 
-    Column(
-        Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.weight(1f)) {
-                PulseHeading("Device", "Model, RAM, storage, display & battery hardware")
+                if (showHeading) {
+                    PulseHeading("Device", "Model, RAM, storage, display & battery hardware")
+                } else {
+                    PulseSection("Device Specifications", subtitle = "Model, RAM, storage, display & battery hardware")
+                }
             }
             val currentHw = hwState
             if (currentHw != null) {
@@ -52,14 +69,16 @@ internal fun DeviceScreen(
                     val report = DeviceInspector.formatShareReport(currentHw, reading, cap, preferences.dualCellBattery)
                     val shareIntent = Intent(Intent.ACTION_SEND).apply {
                         type = "text/plain"
-                        putExtra(Intent.EXTRA_SUBJECT, "DevicePulse Report — ${currentHw.model}")
+                        putExtra(Intent.EXTRA_SUBJECT, "Charge Monitor Report — ${currentHw.model}")
                         putExtra(Intent.EXTRA_TEXT, report)
                     }
                     runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share summary")) }
                         .onFailure { shortcutNotice = "Unable to open share menu on this device." }
                 }) { Text("Share") }
             }
-            TextButton(onClick = { vm.refreshHardware() }) { Text("Refresh") }
+            if (showHeading) {
+                TextButton(onClick = { vm.refreshHardware() }) { Text("Refresh") }
+            }
         }
         shortcutNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
 

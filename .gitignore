@@ -10,3 +10,18 @@ local.properties
 *.aab
 *.jks
 *.keystore
+
+# Private local state and signing credentials
+.scratch/
+.gravitas/
+.env
+.env.*
+!.env.example
+keystore.properties
+*.p12
+*.pfx
+*.pem
+*.key
+
+# Unused imported reference screenshots may contain private account information
+/public/assets/aistudio/

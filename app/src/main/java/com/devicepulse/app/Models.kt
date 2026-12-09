@@ -22,7 +22,9 @@ data class Reading(
     val uptimeMs: Long? = null,
     val averageCurrentUa: Int? = null,
     val energyCounterNwh: Long? = null,
-    val chargingPolicy: Int? = null
+    val chargingPolicy: Int? = null,
+    val rawCurrent: Int? = null,
+    val scaleObservation: CurrentScaleObservation = CurrentScaleObservation()
 ) {
     val powerW: Double? get() = currentUa?.let { i -> voltageMv?.let { v -> i.toDouble() * v / 1e9 } }
     val plugged: Boolean? get() = plug?.let { it != 0 }
@@ -39,6 +41,38 @@ data class Reading(
         chargeUah?.div(1000.0)?.times(Measurements.chargeMultiplier(dualCell))
 
     fun displayTemp(unit: String): Double? = Measurements.displayTemp(temperatureC, unit)
+
+    fun chargingStateMode(dualCell: Boolean = false): ChargingStateMode {
+        val pluggedNow = plugged
+        if (pluggedNow == false) return ChargingStateMode.DISCHARGING
+        if (pluggedNow != true) return ChargingStateMode.UNKNOWN
+        val absMa = displayCurrentMa(dualCell)?.let(::abs)
+        return when (status) {
+            5 -> ChargingStateMode.FULL
+            4 -> {
+                val isCapPolicy = chargingPolicy == 4 ||
+                    (chargingPolicy != null && chargingPolicy > 1 && level != null && level in 78..85)
+                if (isCapPolicy) ChargingStateMode.OS_CAP_HOLD else ChargingStateMode.BYPASS_OR_HOLD
+            }
+            2 -> {
+                if (chargingPolicy == 4 && level != null && level >= 80 && (absMa == null || absMa <= 120.0)) {
+                    ChargingStateMode.OS_CAP_HOLD
+                } else {
+                    ChargingStateMode.CHARGING
+                }
+            }
+            else -> ChargingStateMode.UNKNOWN
+        }
+    }
+}
+
+enum class ChargingStateMode {
+    CHARGING,
+    BYPASS_OR_HOLD,
+    OS_CAP_HOLD,
+    DISCHARGING,
+    FULL,
+    UNKNOWN
 }
 
 object Measurements {
@@ -103,15 +137,16 @@ object Measurements {
 }
 
 data class Preferences(
-    val chargeAlert: Boolean = true,
+    val chargeAlert: Boolean = false,
     val chargeLimit: Int = 80,
     val lowBatteryAlert: Boolean = false,
     val lowBatteryLimit: Int = 20,
     val heatAlert: Boolean = true,
+    val unusualDrainAlert: Boolean = false,
     val heatLimit: Int = 42,
     val intervalSec: Int = 15,
     val theme: String = "System",
-    val dynamicColor: Boolean = true,
+    val dynamicColor: Boolean = false,
     val amoledDark: Boolean = false,
     val designCapacityMah: Int? = null,
     val coldAlert: Boolean = false,
@@ -125,8 +160,153 @@ data class Preferences(
     val tempUnit: String = "C",
     val fullAlert: Boolean = false,
     val repeatChargeAlert: Boolean = false,
-    val widgetTheme: String = "Dark"
+    val widgetTheme: String = "Dark",
+    val siliconCarbonBattery: Boolean = false,
+    val audibleChargeAlarm: Boolean = true,
+    val chargeAlarmVibrate: Boolean = true,
+    val alarmFadeIn: Boolean = false,
+    val alarmSoundUri: String? = null,
+    val currentUnitMode: String = "Auto",
+    val invertCurrentSign: Boolean = false
 )
+
+data class CurrentCalibrationHint(
+    val title: String,
+    val detail: String,
+    val suggestedUnitMode: String,
+    val suggestedInvertSign: Boolean
+)
+
+data class CurrentScaleObservation(
+    val seenMicroampMagnitude: Boolean = false,
+    val consecutiveMaLikeCharging: Int = 0
+) {
+    val autoDetectedMa: Boolean
+        get() = !seenMicroampMagnitude && consecutiveMaLikeCharging >= MIN_CONSECUTIVE_MA_READINGS
+
+    fun observe(
+        rawCurrent: Int?,
+        plug: Int?,
+        status: Int?,
+        level: Int?,
+        rawAverageCurrent: Int? = null
+    ): CurrentScaleObservation {
+        val valid = rawCurrent?.let(Measurements::current)
+        val validAvg = rawAverageCurrent?.let(Measurements::current)
+        if ((valid != null && abs(valid) > MICROAMP_PROOF_THRESHOLD) ||
+            (validAvg != null && abs(validAvg) > MICROAMP_PROOF_THRESHOLD)
+        ) {
+            return copy(seenMicroampMagnitude = true, consecutiveMaLikeCharging = 0)
+        }
+        if (valid == null) return this
+        val mag = abs(valid)
+        val plugged = plug != null && plug != 0
+        val activeChargingBelow90 = plugged && status == 2 && level != null && level < 90
+        return when {
+            seenMicroampMagnitude -> copy(consecutiveMaLikeCharging = 0)
+            activeChargingBelow90 && mag in MA_CANDIDATE_MIN..MA_CANDIDATE_MAX ->
+                copy(consecutiveMaLikeCharging = (consecutiveMaLikeCharging + 1).coerceAtMost(100))
+            autoDetectedMa -> this
+            activeChargingBelow90 ->
+                copy(consecutiveMaLikeCharging = 0)
+            else -> this
+        }
+    }
+
+    companion object {
+        const val MICROAMP_PROOF_THRESHOLD = 20_000
+        const val MA_CANDIDATE_MIN = 100
+        const val MA_CANDIDATE_MAX = 15_000
+        const val MIN_CONSECUTIVE_MA_READINGS = 3
+    }
+}
+
+object CurrentCalibration {
+    fun normalizeToUa(
+        raw: Int?,
+        plug: Int?,
+        status: Int?,
+        unitMode: String = "Auto",
+        invertSign: Boolean = false,
+        level: Int? = null,
+        observation: CurrentScaleObservation = CurrentScaleObservation()
+    ): Int? {
+        val valid = raw?.let(Measurements::current) ?: return null
+        var ua = when (unitMode) {
+            "mA" -> (valid.toLong() * 1000L).coerceIn(-100_000_000L, 100_000_000L).toInt()
+            "uA" -> valid
+            // Magnitude alone cannot distinguish a true low µA reading from OEM mA units.
+            else -> valid
+        }
+        if (invertSign) ua = -ua
+        return Measurements.current(ua)
+    }
+
+    fun detectMismatch(
+        rawCurrent: Int?,
+        plug: Int?,
+        status: Int?,
+        preferences: Preferences,
+        level: Int? = null,
+        observation: CurrentScaleObservation = CurrentScaleObservation()
+    ): CurrentCalibrationHint? {
+        val raw = rawCurrent?.let(Measurements::current) ?: return null
+        if (raw == 0) return null
+        val plugged = plug != null && plug != 0
+        val discharging = plug == 0 || status == 3
+        val charging = plugged && status == 2
+        val normalized = normalizeToUa(
+            raw = raw,
+            plug = plug,
+            status = status,
+            unitMode = preferences.currentUnitMode,
+            invertSign = preferences.invertCurrentSign,
+            level = level,
+            observation = observation
+        ) ?: return null
+        val magRaw = abs(raw)
+        val confirmedMaCharging = observation.autoDetectedMa &&
+            charging &&
+            level != null &&
+            level < 90 &&
+            magRaw in CurrentScaleObservation.MA_CANDIDATE_MIN..CurrentScaleObservation.MA_CANDIDATE_MAX
+
+        val invertedCharging = charging && normalized <= -50_000
+        val invertedDischarging = discharging && normalized >= 50_000
+        if (invertedCharging || invertedDischarging) {
+            val suggestedUnit = if (confirmedMaCharging && preferences.currentUnitMode == "uA") "mA" else preferences.currentUnitMode
+            return CurrentCalibrationHint(
+                title = "Possible current polarity mismatch",
+                detail = if (charging) {
+                    "Negative current can reflect real net discharge while connected. Check device behavior and units before choosing a polarity override."
+                } else {
+                    "Your phone reports positive current while unplugged. Tap Calibrate to invert sign so drain wattage displays accurately."
+                },
+                suggestedUnitMode = suggestedUnit,
+                suggestedInvertSign = !preferences.invertCurrentSign
+            )
+        }
+
+        if (confirmedMaCharging && preferences.currentUnitMode == "uA") {
+            return CurrentCalibrationHint(
+                title = "Current appears reported in mA instead of µA",
+                detail = "Raw sensor value ($raw) is persistently low. Low current alone does not prove an mA sensor. Switch only if your device is known to report mA.",
+                suggestedUnitMode = "mA",
+                suggestedInvertSign = preferences.invertCurrentSign
+            )
+        }
+
+        if (confirmedMaCharging && abs(normalized) in 1..15_000 && preferences.currentUnitMode != "mA") {
+            return CurrentCalibrationHint(
+                title = "Current unit needs review",
+                detail = "Raw current stayed near $magRaw. This may be a genuine low current or an OEM mA reading. Verify your device units before explicitly switching to mA.",
+                suggestedUnitMode = "mA",
+                suggestedInvertSign = preferences.invertCurrentSign
+            )
+        }
+        return null
+    }
+}
 
 enum class Alert { CHARGE, HEAT, LOW_BATTERY, COLD, FULL }
 
@@ -154,6 +334,7 @@ class AlertGate {
     private var lastChargeAlertElapsed = Long.MIN_VALUE
     private var previous: Preferences? = null
 
+    @Synchronized
     fun evaluate(
         r: Reading,
         p: Preferences,

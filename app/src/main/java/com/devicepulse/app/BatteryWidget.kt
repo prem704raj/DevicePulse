@@ -23,19 +23,58 @@ object WidgetData {
         else -> "Snapshot"
     }
 
+    internal fun speedTierShort(r: Reading, p: Preferences): String = when (ChargingVerdictEngine.evaluate(r, p).tier) {
+        ChargingVerdictTier.SUPER_FAST -> "Super Fast"
+        ChargingVerdictTier.FAST -> "Fast"
+        ChargingVerdictTier.NORMAL -> "Normal"
+        ChargingVerdictTier.SLOW -> "Slow"
+        ChargingVerdictTier.OVERHEAT -> "Hot"
+        ChargingVerdictTier.HOLD -> "Paused"
+        ChargingVerdictTier.FULL -> "Full"
+        ChargingVerdictTier.UNPLUGGED -> "Discharging"
+    }
+
+    internal fun formatEtaText(r: Reading?, p: Preferences): String? {
+        if (r == null || r.plugged != true) return null
+        if (r.level == 100 || r.status == 5) return "Complete (${r.level ?: 100}%)"
+        val eta = HybridEtaEstimator.estimate(r, p, activeSession = null)
+        return eta.fullEtaMs?.let { "${HybridEtaEstimator.formatShort(it)} to 100%" }
+    }
+
     internal fun formatSummary(r: Reading?, p: Preferences): Pair<String, String> {
-        val state = when (r?.plug) {
-            0 -> "Discharging"
-            null -> ""
-            else -> "Charging (${plugName(r.plug)})"
-        }
         val suffix = Measurements.tempSuffix(p.tempUnit)
-        val power = r?.displayPowerW(p.dualCellBattery)?.let { String.format(Locale.getDefault(), "%.1f W", it) } ?: "Power —"
+        val powerCompact = r?.displayPowerW(p.dualCellBattery)?.let { String.format(Locale.getDefault(), "%.1fW", it) }
+        val power = powerCompact ?: "Power —"
         val current = r?.displayCurrentMa(p.dualCellBattery)?.let { String.format(Locale.getDefault(), "%.0f mA", it) }
         val temp = r?.displayTemp(p.tempUnit)?.let { String.format(Locale.getDefault(), "%.1f%s", it, suffix) } ?: "Temp —"
+
+        if (r != null && r.plugged == true) {
+            val tier = speedTierShort(r, p)
+            val etaText = formatEtaText(r, p)
+            val metrics = listOfNotNull(
+                tier,
+                powerCompact,
+                etaText ?: current,
+                temp
+            ).joinToString(" · ")
+            val compact = listOfNotNull(tier, powerCompact ?: plugName(r.plug)).joinToString(" · ")
+            return metrics to compact
+        }
+
+        val state = if (r?.plug == 0) "Discharging" else ""
         val metrics = listOfNotNull(state.takeIf { it.isNotEmpty() }, power, current, temp).joinToString(" · ")
         val compact = listOfNotNull(power, temp).joinToString(" · ")
         return metrics to compact
+    }
+
+    internal fun formatCompactSub(r: Reading?, p: Preferences): String = when {
+        r == null || r.plug == null -> "Tap to inspect"
+        r.plugged == true -> formatEtaText(r, p) ?: "Charging · ${plugName(r.plug)}"
+        else -> {
+            val suffix = Measurements.tempSuffix(p.tempUnit)
+            val temp = r.displayTemp(p.tempUnit)?.let { String.format(Locale.getDefault(), "%.1f%s", it, suffix) }
+            listOfNotNull("Discharging", temp).joinToString(" · ")
+        }
     }
 
     internal fun applyTheme(
@@ -83,13 +122,15 @@ object WidgetData {
         val pending = provider.goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                val app = context.applicationContext as? PulseApp
-                val prefs = runCatching { app?.settings?.flow?.first() }.getOrNull() ?: Preferences()
-                val active = app?.monitoring?.value == true
-                val reading = runCatching { BatterySource(context).read() }.getOrNull()
-                publishAll(context, reading, prefs, active)
+                runCatching {
+                    val app = context.applicationContext as? PulseApp
+                    val prefs = runCatching { app?.settings?.flow?.first() }.getOrNull() ?: Preferences()
+                    val active = app?.monitoring?.value == true
+                    val reading = runCatching { (app?.source ?: BatterySource(context)).read(prefs) }.getOrNull()
+                    publishAll(context, reading, prefs, active)
+                }
             } finally {
-                pending.finish()
+                runCatching { pending.finish() }
             }
         }
     }
@@ -109,7 +150,7 @@ class BatteryWidget : AppWidgetProvider() {
     }
 
     companion object {
-        private const val REFRESH = "com.devicepulse.app.WIDGET_REFRESH"
+        private val REFRESH = "${BuildConfig.APPLICATION_ID}.WIDGET_REFRESH"
 
         fun publish(
             context: Context,
@@ -165,7 +206,7 @@ class BatteryWidget : AppWidgetProvider() {
                 intArrayOf(R.id.widget_time),
                 intArrayOf(R.id.widget_title_label, R.id.widget_toggle, R.id.widget_refresh)
             )
-            manager.updateAppWidget(targets, views)
+            runCatching { manager.updateAppWidget(targets, views) }
         }
     }
 }
@@ -184,12 +225,7 @@ class CompactBatteryWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.compact_widget_level, r?.level?.let { "$it%" } ?: "—")
             val (_, compact) = WidgetData.formatSummary(r, p)
             views.setTextViewText(R.id.compact_widget_metrics, compact)
-            val state = when (r?.plug) {
-                0 -> "Discharging"
-                null -> "Tap to inspect"
-                else -> "Charging · ${plugName(r.plug)}"
-            }
-            views.setTextViewText(R.id.compact_widget_sub, state)
+            views.setTextViewText(R.id.compact_widget_sub, WidgetData.formatCompactSub(r, p) + " · Snapshot")
             views.setOnClickPendingIntent(R.id.compact_widget_root, WidgetData.openMainPendingIntent(context, 32))
             WidgetData.applyTheme(
                 views,
@@ -199,7 +235,7 @@ class CompactBatteryWidget : AppWidgetProvider() {
                 intArrayOf(R.id.compact_widget_sub),
                 intArrayOf(R.id.compact_widget_metrics)
             )
-            manager.updateAppWidget(targets, views)
+            runCatching { manager.updateAppWidget(targets, views) }
         }
     }
 }
@@ -218,8 +254,8 @@ class TinyBatteryWidget : AppWidgetProvider() {
             views.setTextViewText(R.id.tiny_widget_level, r?.level?.let { "$it%" } ?: "—")
             val sub = r?.displayPowerW(p.dualCellBattery)?.let { String.format(Locale.getDefault(), "%.1fW", it) }
                 ?: r?.displayTemp(p.tempUnit)?.let { String.format(Locale.getDefault(), "%.0f%s", it, Measurements.tempSuffix(p.tempUnit)) }
-                ?: "Pulse"
-            views.setTextViewText(R.id.tiny_widget_sub, sub)
+                ?: "Ready"
+            views.setTextViewText(R.id.tiny_widget_sub, "$sub · Snapshot")
             views.setOnClickPendingIntent(R.id.tiny_widget_root, WidgetData.openMainPendingIntent(context, 34))
             WidgetData.applyTheme(
                 views,
@@ -229,7 +265,7 @@ class TinyBatteryWidget : AppWidgetProvider() {
                 intArrayOf(),
                 intArrayOf(R.id.tiny_widget_sub)
             )
-            manager.updateAppWidget(targets, views)
+            runCatching { manager.updateAppWidget(targets, views) }
         }
     }
 }

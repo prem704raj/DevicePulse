@@ -1,0 +1,72 @@
+<resources>
+    <string name="app_name">Charge Monitor</string>
+    <string name="app_full_name">Charge Monitor</string>
+    <string name="app_tagline">Charge speed · Battery history</string>
+    <string name="tile_label">Charge Monitor</string>
+
+    <!-- Bottom navigation tabs -->
+    <string name="tab_history">History</string>
+    <string name="tab_live">Live</string>
+    <string name="tab_chargers">Chargers</string>
+    <string name="tab_tools">Tools</string>
+
+    <!-- Core screen headings -->
+    <string name="screen_chargers_title">Chargers Lab</string>
+    <string name="screen_chargers_subtitle" formatted="false">Saved tests, charger setups &amp; % range timing</string>
+    <string name="screen_tools_title">Tools &amp; Diagnostics</string>
+    <string name="screen_tools_subtitle">Phone health, 6 hardware self-tests &amp; device specs</string>
+    <string name="screen_settings_title">Settings</string>
+    <string name="screen_settings_subtitle">Monitoring, alarms, battery setup &amp; backups</string>
+
+    <!-- Core status labels -->
+    <string name="status_recording">Recording</string>
+    <string name="status_offline">Not recording</string>
+    <string name="status_charging">Charging</string>
+    <string name="status_discharging">Discharging</string>
+    <string name="status_full">Full</string>
+    <string name="status_not_charging">Not charging</string>
+    <string name="status_unknown">Unknown status</string>
+    <string name="status_allowed">Allowed</string>
+
+    <!-- Core action buttons -->
+    <string name="btn_start">Start</string>
+    <string name="btn_stop">Stop</string>
+    <string name="btn_stop_alarm">Stop Alarm</string>
+    <string name="btn_refresh">Refresh</string>
+    <string name="btn_share">Share</string>
+    <string name="btn_save">Save</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="btn_done">Done</string>
+    <string name="btn_reset">Reset</string>
+    <string name="btn_allow">Allow</string>
+    <string name="btn_continue">Continue</string>
+    <string name="btn_settings">Settings</string>
+    <string name="btn_mini_window">Mini window</string>
+
+    <!-- Live dashboard & sparkline -->
+    <string name="quick_check_title">Quick Check</string>
+    <string name="quick_check_subtitle" formatted="false">Tap a tile to inspect health or % range speed</string>
+    <string name="quick_check_health">Health</string>
+    <string name="quick_check_speed" formatted="false">Speed &amp; %</string>
+    <string name="live_sparkline_title">Live power · 60s</string>
+    <string name="live_sparkline_waiting">Collecting live wattage samples…</string>
+    <string name="live_protocol_note" formatted="false">Estimated class reflects battery-side net power (V × I). Adapter input power and charging protocol cannot be determined from this reading.</string>
+    <string name="eta_source_system">Android system ETA</string>
+    <string name="eta_source_live">Estimated from live charge rate</string>
+
+    <!-- 15s Cable & Charger Test -->
+    <string name="cable_test_title">15s Cable &amp; Charger Test</string>
+    <string name="cable_test_subtitle" formatted="false">Measures Peak W, Avg W, Stability % &amp; temperature change</string>
+    <string name="cable_test_start">Start 15s Cable &amp; Charger Test</string>
+    <string name="cable_test_plug_prompt">Plug in Charger to Run 15s Test</string>
+    <string name="cable_test_save_profile">Save Profile</string>
+    <string name="cable_test_run_again">Run 15s Test Again</string>
+
+    <!-- Alarm customization -->
+    <string name="alarm_fade_in_title">Gentle fade-in alarm</string>
+    <string name="alarm_fade_in_subtitle">Gradually raises alarm volume over 8 seconds instead of full volume immediately</string>
+    <string name="alarm_sound_title">Alarm sound</string>
+    <string name="alarm_sound_default">System default alarm</string>
+    <string name="alarm_sound_pick">Choose Sound</string>
+    <string name="alarm_test_button">Test alarm (3s)</string>
+</resources>

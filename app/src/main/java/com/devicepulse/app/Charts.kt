@@ -37,7 +37,8 @@ internal data class ChartPoint(
     val wall: Long,
     val value: Double,
     val continuous: Boolean,
-    val plugged: Boolean
+    val plugged: Boolean,
+    val segment: Int = 0
 )
 
 internal object ChartSampler {
@@ -48,13 +49,17 @@ internal object ChartSampler {
     fun downsample(points: List<Sample>, measure: (Sample) -> Double?, maxPoints: Int = 160): List<ChartPoint> {
         val raw = mutableListOf<ChartPoint>()
         var prev: Sample? = null
+        var segment = 0
         for (s in points) {
             val v = measure(s)
             if (v != null && v.isFinite()) {
                 val contiguous = prev?.let { s.follows(it) } ?: false
-                raw += ChartPoint(s.wall, v, contiguous, s.plug != null && s.plug != 0)
+                if (!contiguous) segment++
+                raw += ChartPoint(s.wall, v, contiguous, s.plug != null && s.plug != 0, segment)
+                prev = s
+            } else {
+                prev = null
             }
-            prev = s
         }
         if (raw.size <= maxPoints || maxPoints < 4) return raw
         val bucketCount = maxPoints / 2
@@ -75,7 +80,9 @@ internal object ChartSampler {
                 result += slice[minIdx]
             }
         }
-        return result
+        return result.mapIndexed { index, point ->
+            point.copy(continuous = index > 0 && point.segment == result[index - 1].segment)
+        }
     }
 
     fun nearestIndex(points: List<ChartPoint>, earliest: Long, span: Long, fractionX: Float): Int {
@@ -95,7 +102,7 @@ internal fun ChartCard(
     fixedMax: Double? = null,
     infoText: String? = null
 ) {
-    val decimated = remember(points, unit) { ChartSampler.downsample(points, measure) }
+    val decimated = remember(points, unit, measure) { ChartSampler.downsample(points, measure) }
     var scrubIndex by remember(points, unit) { mutableStateOf<Int?>(null) }
     val color = MaterialTheme.colorScheme.primary
     val guide = MaterialTheme.colorScheme.outlineVariant

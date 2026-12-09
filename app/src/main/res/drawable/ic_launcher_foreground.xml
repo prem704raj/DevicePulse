@@ -1,14 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+
+    <!-- Speedometer arc strictly inside 66dp safe zone (21..87) -->
     <path
         android:fillColor="#00000000"
-        android:pathData="M54,28A26,26 0 1,1 53.99,28Z"
-        android:strokeWidth="4.5"
-        android:strokeColor="#A7E8C3" />
+        android:pathData="M31.1,70.1A28,28 0,1 1,76.9 70.1"
+        android:strokeWidth="4.2"
+        android:strokeColor="#80DCFCE7"
+        android:strokeLineCap="round" />
+
+    <!-- Active fast-charge highlight arc -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,26A28,28 0,0 1,76.9 70.1"
+        android:strokeWidth="4.6"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round" />
+
+    <!-- Outer crisp white shield -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M58,34L42,56H52L49,74L66,51H55Z" />
+        android:pathData="M54,33L71,39.5V54.5C71,65.5 63.6,73.8 54,77.5C44.4,73.8 37,65.5 37,54.5V39.5Z" />
+
+    <!-- Deep emerald inner shield face -->
+    <path
+        android:fillColor="#0A5C30"
+        android:pathData="M54,36.8L67.4,41.9V54.2C67.4,63.2 61.5,70.0 54,73.2C46.5,70.0 40.6,63.2 40.6,54.2V41.9Z" />
+
+    <!-- Bold white lightning bolt -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M56.2,41.2L45.8,56.2H53.6L51.4,69.2L62.2,53.4H54.4Z" />
 </vector>

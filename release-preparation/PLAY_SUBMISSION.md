@@ -1,27 +1,35 @@
-# DevicePulse — Google Play submission preparation
+# Charge Monitor 1.5.0 — release preparation
 
-Status: prepared locally, not uploaded, not approved. Candidate version 1.0.0 (versionCode 15), package `com.devicepulse.app`, minimum API 26, target/compile API 36.
+Application ID `com.fastmobilecharge.testapp`, code 21, min API 26, target/compile API 36.
 
-## Release files and signing
+## Product description draft
 
-Use the **signed release Android App Bundle**, not the debug APK or unsigned release artifacts. See [SIGNING.md](SIGNING.md) for local interactive upload signing. Do not reuse the Android debug keystore.
+Battery-side power, charging sessions, saved charger tests, `% Range` drain analysis, and opt-in charge/temperature alerts. Tools include guided hardware self-tests and device specifications. All monitoring and diagnostics run offline without `INTERNET` or `MANAGE_EXTERNAL_STORAGE` permissions. It does not speed charging, measure adapter protocols, or certify hardware.
 
-## Policy and app content review
+## Publication gates
 
-| Area | Actual behavior / submission action |
-|---|---|
-| Target API | API 36 satisfies current Play target baseline; min API 26. |
-| Network / Internet | **No `INTERNET` permission.** Zero ads, zero analytics, zero third-party network calls. Completely offline. |
-| Foreground service | Declares `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_SPECIAL_USE`, non-exported `MonitorService`, `specialUse` property. Starts strictly on explicit user tap (Live dashboard or Quick Settings tile), stops from app, notification, or tile (`START_NOT_STICKY`). |
-| Notifications | Optional `POST_NOTIFICATIONS` on API 33+ for live recording status and charge/low-battery/temperature threshold alerts. |
-| Permissions | Declares ONLY `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE`, and optional `POST_NOTIFICATIONS`. Zero `INTERNET`, zero `PACKAGE_USAGE_STATS`, zero `<queries>`, `CAMERA`, `LOCATION`, `READ_PHONE_STATE`, or `BIOMETRIC`. |
-| Privacy | In-app Settings explains 100% offline operation and local data practices. Host the completed `PRIVACY_POLICY_DRAFT.html` on a public non-editable URL before Play upload. |
-| Content / audience | Battery & hardware utility. Do not market as medical or battery-repair software. Declare no ads. |
+- Confirm Data Safety and host a completed privacy policy reflecting offline-only operation with zero `INTERNET` permission, ads, analytics, or uploads.
+- Retain user-started foreground-service justification and demo; notifications and Usage Access (`PACKAGE_USAGE_STATS` for `% Range`) remain optional. Launcher queries remain limited (`ACTION_MAIN` / `CATEGORY_LAUNCHER`); `QUERY_ALL_PACKAGES` is not added.
+- Validate physical charging/OEM behavior, background recording, and accessibility before a production release.
+- Configure authorized release signing, build/test the minified release bundle and run Play pre-launch checks. The locally validated AAB is unsigned until the publisher configures their upload key; no publishing has been performed.
 
-## Foreground service declaration draft
+Permission setup is consolidated at first launch, with a skip option and a single checklist in Settings. Android approvals remain individual and optional; setup does not start recording or enable alarms.
 
-**Type:** `specialUse` — user-started live battery and charging session monitoring with ongoing notification and stop action.
+Version 1.4.0 added learned battery time-left scenarios, a completed-charge recap and an overnight report with recording coverage. No additional permissions are introduced. Estimates and partial data are labeled.
 
-**Feature:** When the user taps Start in DevicePulse or its Quick Settings tile, `MonitorService` records OS-reported battery telemetry (`BatteryManager`), screen state transitions, and monotonic uptime deltas to calculate charging sessions, screen-on/off drain, deep sleep %, and optional charge/low-battery/temperature alerts. Monitoring runs only when explicitly started by the user and stops via app, notification action, or tile without auto-restarting on reboot or force-stop.
+Version 1.5.0 adds learned idle-drain warnings, per-charge health explanations, persistent between-charge history, factual seven-day summaries, finish clock estimates and quick Live reminder targets. Room migration 6-to-7 preserves existing data; the archive travels in JSON backups. No new permissions or external data transmission. Validate real OEM notification and background behavior before production release.
 
-**Why interruption matters:** Deferred `WorkManager` jobs are coalesced/throttled by the OS and miss short charging curves, thermal peaks, and screen-state transitions essential to user-requested battery & charger benchmarking.
+## Required publisher inputs before upload
+
+1. Confirm this exact package is your Play Console app and code 21 exceeds all uploaded versions. Application IDs cannot be changed after publishing.
+2. Finalize publisher identity, privacy contact and effective date in `PRIVACY_POLICY_DRAFT.html`; publish it on a public HTTPS webpage without login. Set `PRIVACY_POLICY_URL` to that URL **before rebuilding**. Settings shows the external Privacy policy button only when configured. An unconfigured build does not satisfy Play’s in-app link requirement.
+3. Configure the existing authorized upload key and passwords privately as described in `SIGNING.md`. Do not upload the unsigned AAB or a debug-signed test artifact.
+4. Complete App content: Data Safety, no ads, unrestricted app access/no account, target audience, IARC content rating, and foreground-service specialUse declaration. Provide a reviewer video showing Start, the ongoing notification, background monitoring and Stop. Google decides whether the declared use case is eligible.
+5. Prepare real listing screenshots, 512×512 store icon and 1024×500 feature graphic; complete support contact and country/pricing choices. Test-data screenshots in local QA artifacts are not evidence of real measurements.
+6. Upload to internal testing, run Play pre-launch checks and test a physical phone: notifications, background/screen-off recording, charger unplug/replug, import/export and upgrade with retained history. Some new personal accounts need 12 opted-in testers for 14 consecutive days and approved production access; inspect your Console’s requirements before promising a same-day launch.
+
+Official references checked 2026-12-09:
+- [Target API](https://support.google.com/googleplay/android-developer/answer/11926878): this phone app targets API 36.
+- [Review/privacy requirements](https://support.google.com/googleplay/android-developer/answer/9859455).
+- [Foreground service declarations and video](https://support.google.com/googleplay/android-developer/answer/13392821).
+- [Personal account production testing](https://support.google.com/googleplay/android-developer/answer/14151465).

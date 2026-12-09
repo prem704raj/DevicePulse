@@ -1,5 +1,5 @@
 <resources>
-    <string name="widget_title">DevicePulse battery</string>
+    <string name="widget_title">Charge Monitor</string>
     <string name="widget_start">Start live</string>
     <string name="widget_refresh">Refresh</string>
     <string name="widget_description">Battery level, power, temperature and live monitoring toggle.</string>

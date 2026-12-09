@@ -7,6 +7,11 @@ data class CapacityResult(
     val minGainPercent: Int = 40
 ) {
     val consistent: Boolean get() = mah != null
+    val progressText: String get() = when {
+        mah != null -> "$eligibleSessions qualifying sessions"
+        eligibleSessions >= 3 -> "Readings disagree; more consistent sessions needed"
+        else -> "${3 - eligibleSessions} more qualifying sessions needed"
+    }
 }
 
 /**
@@ -20,19 +25,29 @@ data class CapacityPoint(
 )
 
 object CapacityEstimator {
+    fun exclusionReason(s: Session, partialMode: Boolean = false, dualCell: Boolean = false): String? {
+        val minGain = if (partialMode) 20 else 40
+        if (s.endReason == null) return "Still charging. This reading can be checked after unplugging."
+        if (s.endReason != "Unplugged") return "Recording ended before a complete unplug event (${s.endReason})."
+        if (s.durationMs < 600_000) return "Less than 10 minutes of charging was recorded."
+        if (s.maxTemp == null || s.minTemp == null || (s.tempMs ?: 0).toDouble() / s.durationMs < .8) return "Not enough battery temperature data was recorded."
+        if (s.maxTemp !in 10.0..45.0 || s.minTemp < 10.0) return "Temperature was outside the 10–45°C range used for capacity estimates."
+        if ((s.counterMs ?: 0).toDouble() / s.durationMs < .8 || s.counterAnomalies != 0) return "Charge-counter readings were missing or inconsistent."
+        val start = s.startLevel ?: return "Starting battery percentage is missing."
+        val end = s.endLevel ?: return "Ending battery percentage is missing."
+        val gain = end - start
+        if (gain < minGain) return "Battery gained less than $minGain percentage points."
+        val a = s.startCharge ?: return "This phone did not provide a starting charge-counter reading."
+        val b = s.endCharge ?: return "This phone did not provide an ending charge-counter reading."
+        val scale = Measurements.chargeMultiplier(dualCell).toDouble()
+        val added = (b.toLong() - a) / 1000.0 * scale
+        if (added <= 0 || added * 100 / gain !in 500.0..30_000.0 * scale) return "The calculated capacity is outside the range accepted by the estimator."
+        return null
+    }
     private fun extractCandidate(s: Session, minGain: Int, scale: Double, maxPlausible: Double): Double? {
-        if (s.endReason != "Unplugged" || s.durationMs < 600_000 || s.maxTemp == null || s.maxTemp !in 10.0..45.0) return null
-        if (s.minTemp?.let { it >= 10.0 } != true || (s.tempMs ?: 0).toDouble() / s.durationMs < .8 ||
-            (s.counterMs ?: 0).toDouble() / s.durationMs < .8 || s.counterAnomalies != 0) return null
-        val startLevel = s.startLevel ?: return null
-        val endLevel = s.endLevel ?: return null
-        val gain = endLevel - startLevel
-        if (gain < minGain) return null
-        val startCharge = s.startCharge ?: return null
-        val endCharge = s.endCharge ?: return null
-        val added = (endCharge.toLong() - startCharge) / 1000.0 * scale
-        if (added <= 0) return null
-        return (added * 100 / gain).takeIf { it in 500.0..maxPlausible }
+        if (exclusionReason(s, partialMode = minGain == 20, dualCell = scale > 1.0) != null) return null
+        val added = (s.endCharge!!.toLong() - s.startCharge!!) / 1000.0 * scale
+        return (added * 100 / (s.endLevel!! - s.startLevel!!)).takeIf { it in 500.0..maxPlausible }
     }
 
     fun history(

@@ -168,34 +168,11 @@ object ChargeTargetEstimator {
     }
 }
 
-object WearMath {
-    /**
-     * Estimates cyclic Li-Ion battery wear equivalent in full cycles for charging from
-     * [startLevel] to [endLevel]. Higher states of charge cause exponentially steeper stress
-     * (e.g., 0->80% = ~0.22 cycles; 80->100% = ~0.78 cycles; 0->100% = 1.00 cycle).
-     */
-    fun sessionWearCycles(startLevel: Int?, endLevel: Int?): Double? {
-        val a = startLevel?.coerceIn(0, 100) ?: return null
-        val b = endLevel?.coerceIn(0, 100) ?: return null
-        if (b <= a) return null
-        var sum = 0.0
-        for (pct in (a + 1)..b) {
-            sum += when {
-                pct <= 60 -> 0.0020
-                pct <= 75 -> 0.0040
-                pct <= 85 -> 0.0080
-                pct <= 92 -> 0.0200
-                else -> 0.0750
-            }
-        }
-        return sum
-    }
-
-    fun label(wearCycles: Double?): String? = when {
-        wearCycles == null -> null
-        wearCycles <= 0.30 -> "Low wear"
-        wearCycles <= 0.60 -> "Moderate wear"
-        else -> "High stress"
+object ChargeThroughput {
+    /** Charge added as a fraction of 100 percentage points; not a battery damage estimate. */
+    fun cycles(startLevel: Int?, endLevel: Int?): Double? {
+        if (startLevel == null || endLevel == null || startLevel !in 0..100 || endLevel !in 0..100 || endLevel <= startLevel) return null
+        return (endLevel - startLevel) / 100.0
     }
 }
 

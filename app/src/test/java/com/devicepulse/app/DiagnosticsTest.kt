@@ -165,11 +165,11 @@ class DiagnosticsTest {
         // Fallback proportionally scales OS 100% ETA when active session is <3 min
         assertEquals(1_800_000L, ChargeTargetEstimator.etaToTargetMs(50, 75, null, 3_600_000L))
 
-        assertEquals(0.22, WearMath.sessionWearCycles(0, 80)!!, 1e-6)
-        assertEquals(0.78, WearMath.sessionWearCycles(80, 100)!!, 1e-6)
-        assertEquals(1.00, WearMath.sessionWearCycles(0, 100)!!, 1e-6)
-        assertEquals("Low wear", WearMath.label(0.22))
-        assertEquals("High stress", WearMath.label(0.78))
+        assertEquals(0.80, ChargeThroughput.cycles(0, 80)!!, 1e-6)
+        assertEquals(0.20, ChargeThroughput.cycles(80, 100)!!, 1e-6)
+        assertEquals(1.00, ChargeThroughput.cycles(0, 100)!!, 1e-6)
+        assertNull(ChargeThroughput.cycles(80, 50))
+        assertNull(ChargeThroughput.cycles(null, 80))
 
         val meter = LiveMeterMath.summarize(
             listOf(

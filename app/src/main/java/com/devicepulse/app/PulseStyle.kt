@@ -1,26 +1,30 @@
 package com.devicepulse.app
 
 import android.os.Build
-import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.VolumeUp
+import androidx.compose.material.icons.rounded.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -30,69 +34,81 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 internal val PulseDark = darkColorScheme(
-    primary = Color(0xFF9BD4A6),
-    onPrimary = Color(0xFF003919),
-    primaryContainer = Color(0xFF244E32),
-    onPrimaryContainer = Color(0xFFD1F1D8),
-    secondary = Color(0xFFB8CBB9),
-    onSecondary = Color(0xFF263B2B),
-    secondaryContainer = Color(0xFF344538),
-    onSecondaryContainer = Color(0xFFD4E8D6),
-    background = Color(0xFF131614),
-    onBackground = Color(0xFFE9EEE9),
-    surface = Color(0xFF131614),
-    onSurface = Color(0xFFE9EEE9),
-    surfaceVariant = Color(0xFF333B35),
-    onSurfaceVariant = Color(0xFFB9C5BC),
-    outline = Color(0xFF849087),
-    outlineVariant = Color(0xFF2E3530),
-    surfaceContainerLowest = Color(0xFF0E100E),
-    surfaceContainerLow = Color(0xFF1A1F1B),
-    surfaceContainer = Color(0xFF202521),
-    surfaceContainerHigh = Color(0xFF2A302B),
-    surfaceContainerHighest = Color(0xFF343B35)
+    primary = Color(0xFF4ADE80),
+    onPrimary = Color(0xFF04391A),
+    primaryContainer = Color(0xFF14532D),
+    onPrimaryContainer = Color(0xFFDCFCE7),
+    secondary = Color(0xFF2DD4BF),
+    onSecondary = Color(0xFF042F2E),
+    secondaryContainer = Color(0xFF134E4A),
+    onSecondaryContainer = Color(0xFFCCFBF1),
+    tertiary = Color(0xFFFBBF24),
+    onTertiary = Color(0xFF451A03),
+    tertiaryContainer = Color(0xFF78350F),
+    onTertiaryContainer = Color(0xFFFEF3C7),
+    error = Color(0xFFF87171),
+    onError = Color(0xFF450A0A),
+    background = Color(0xFF0B160F),
+    onBackground = Color(0xFFECFDF3),
+    surface = Color(0xFF0E1D14),
+    onSurface = Color(0xFFECFDF3),
+    surfaceVariant = Color(0xFF1D3526),
+    onSurfaceVariant = Color(0xFFA7D3B7),
+    outline = Color(0xFF4C8061),
+    outlineVariant = Color(0xFF1F3D2B),
+    surfaceContainerLowest = Color(0xFF07100A),
+    surfaceContainerLow = Color(0xFF122419),
+    surfaceContainer = Color(0xFF162B1E),
+    surfaceContainerHigh = Color(0xFF1E3928),
+    surfaceContainerHighest = Color(0xFF274833)
 )
 
 internal val PulseLight = lightColorScheme(
-    primary = Color(0xFF1E6E3B),
+    primary = Color(0xFF15803D),
     onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6F3DF),
-    onPrimaryContainer = Color(0xFF0C3B1D),
-    secondary = Color(0xFF4F6354),
+    primaryContainer = Color(0xFFDDF3E5),
+    onPrimaryContainer = Color(0xFF064E3B),
+    secondary = Color(0xFF0F766E),
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE1ECE4),
-    onSecondaryContainer = Color(0xFF1C2E21),
-    background = Color(0xFFF4F7F4),
-    onBackground = Color(0xFF151E18),
-    surface = Color(0xFFF4F7F4),
-    onSurface = Color(0xFF151E18),
-    surfaceVariant = Color(0xFFE5EBE6),
-    onSurfaceVariant = Color(0xFF4D5C53),
-    outline = Color(0xFF748178),
-    outlineVariant = Color(0xFFDCE3DD),
+    secondaryContainer = Color(0xFFCCFBF1),
+    onSecondaryContainer = Color(0xFF115E59),
+    tertiary = Color(0xFF92400E),
+    onTertiary = Color.White,
+    tertiaryContainer = Color(0xFFFEF3C7),
+    onTertiaryContainer = Color(0xFF78350F),
+    error = Color(0xFFDC2626),
+    onError = Color.White,
+    background = Color(0xFFF6F8F7),
+    onBackground = Color(0xFF0D2818),
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color(0xFF0D2818),
+    surfaceVariant = Color(0xFFE7ECEA),
+    onSurfaceVariant = Color(0xFF485A52),
+    outline = Color(0xFF718078),
+    outlineVariant = Color(0xFFD5DEDA),
     surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFECF1ED),
+    surfaceContainerLow = Color(0xFFF0F4F2),
     surfaceContainer = Color.White,
-    surfaceContainerHigh = Color(0xFFE7EDE8),
-    surfaceContainerHighest = Color(0xFFDFE6E0)
+    surfaceContainerHigh = Color(0xFFE8EFEB),
+    surfaceContainerHighest = Color(0xFFDFE8E2)
 )
 
 internal val PulseShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
-    extraLarge = RoundedCornerShape(26.dp)
+    extraSmall = RoundedCornerShape(10.dp),
+    small = RoundedCornerShape(14.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(22.dp),
+    extraLarge = RoundedCornerShape(28.dp)
 )
 
 internal val PulseTypography = Typography().let { t ->
     t.copy(
         headlineLarge = t.headlineLarge.copy(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.Bold),
         headlineMedium = t.headlineMedium.copy(fontSize = 26.sp, lineHeight = 32.sp, fontWeight = FontWeight.Bold),
-        headlineSmall = t.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold),
-        titleLarge = t.titleLarge.copy(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.SemiBold),
+        headlineSmall = t.headlineSmall.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold),
+        titleLarge = t.titleLarge.copy(fontSize = 19.sp, lineHeight = 25.sp, fontWeight = FontWeight.Bold),
         titleMedium = t.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-        labelMedium = t.labelMedium.copy(letterSpacing = .15.sp),
+        labelMedium = t.labelMedium.copy(letterSpacing = .15.sp, fontWeight = FontWeight.SemiBold),
         bodySmall = t.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp)
     )
 }
@@ -110,10 +126,10 @@ internal fun pulseColorScheme(isDark: Boolean, dynamicColor: Boolean, amoledDark
             background = Color.Black,
             surface = Color.Black,
             surfaceContainerLowest = Color.Black,
-            surfaceContainerLow = Color(0xFF0B0D0C),
-            surfaceContainer = Color(0xFF111412),
-            surfaceContainerHigh = Color(0xFF1A1E1C),
-            surfaceContainerHighest = Color(0xFF232825)
+            surfaceContainerLow = Color(0xFF0A140E),
+            surfaceContainer = Color(0xFF0F1D14),
+            surfaceContainerHigh = Color(0xFF162A1D),
+            surfaceContainerHighest = Color(0xFF1E3727)
         )
     } else {
         base
@@ -121,144 +137,94 @@ internal fun pulseColorScheme(isDark: Boolean, dynamicColor: Boolean, amoledDark
 }
 
 @Composable
+internal fun iconAccentColor(name: String): Color {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return when (name) {
+        "home", "battery" -> if (isDark) Color(0xFF4ADE80) else Color(0xFF15803D)
+        "history" -> if (isDark) Color(0xFF2DD4BF) else Color(0xFF0F766E)
+        "chargers", "bolt", "bell", "vibrate" -> if (isDark) Color(0xFFFBBF24) else Color(0xFF92400E)
+        "diagnose", "touch" -> if (isDark) Color(0xFF34D399) else Color(0xFF059669)
+        "tools", "device", "storage" -> if (isDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
+        "settings" -> if (isDark) Color(0xFF86EFAC) else Color(0xFF15803D)
+        "temp" -> if (isDark) Color(0xFFFB923C) else Color(0xFFEA580C)
+        "clock", "export", "sensor", "camera" -> if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+        "chip", "speaker" -> if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
+        "sun" -> if (isDark) Color(0xFFFACC15) else Color(0xFFCA8A04)
+        "moon" -> if (isDark) Color(0xFF818CF8) else Color(0xFF4F46E5)
+        "trash" -> if (isDark) Color(0xFFF87171) else Color(0xFFDC2626)
+        else -> MaterialTheme.colorScheme.primary
+    }
+}
+
+private fun pulseVector(name: String): ImageVector = when (name) {
+    "bolt" -> Icons.Rounded.Bolt
+    "home" -> Icons.Rounded.BatteryChargingFull
+    "history" -> Icons.Rounded.QueryStats
+    "chargers" -> Icons.Rounded.EvStation
+    "diagnose", "tools" -> Icons.Rounded.HealthAndSafety
+    "device" -> Icons.Rounded.Smartphone
+    "settings" -> Icons.Rounded.Tune
+    "battery" -> Icons.Rounded.BatteryFull
+    "temp" -> Icons.Rounded.Thermostat
+    "clock" -> Icons.Rounded.Schedule
+    "chip" -> Icons.Rounded.Memory
+    "storage" -> Icons.Rounded.Storage
+    "export" -> Icons.Rounded.IosShare
+    "bell" -> Icons.Rounded.NotificationsActive
+    "arrow" -> Icons.AutoMirrored.Rounded.KeyboardArrowRight
+    "sun" -> Icons.Rounded.WbSunny
+    "moon" -> Icons.Rounded.Bedtime
+    "camera" -> Icons.Rounded.PhotoCamera
+    "trash" -> Icons.Rounded.DeleteOutline
+    "touch" -> Icons.Rounded.TouchApp
+    "sensor" -> Icons.Rounded.Explore
+    "speaker" -> Icons.AutoMirrored.Rounded.VolumeUp
+    "vibrate" -> Icons.Rounded.Vibration
+    else -> Icons.Rounded.Info
+}
+
+@Composable
+internal fun DevicePulseAppLogo(modifier: Modifier = Modifier) {
+    Image(
+        painter = painterResource(id = R.drawable.ic_app_brand_mark),
+        contentDescription = "Charge Monitor logo",
+        contentScale = ContentScale.Crop,
+        modifier = modifier
+            .size(38.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .border(1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
+    )
+}
+
+@Composable
 internal fun PulseGlyph(
     name: String,
     modifier: Modifier = Modifier,
-    color: Color = MaterialTheme.colorScheme.primary
+    color: Color = iconAccentColor(name)
 ) {
-    Canvas(modifier.defaultMinSize(minWidth = 24.dp, minHeight = 24.dp)) {
-        scale(size.width / 24f, size.height / 24f, pivot = Offset.Zero) {
-            val stroke = Stroke(1.9f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-            fun line(x: Float, y: Float, u: Float, v: Float) =
-                drawLine(color, Offset(x, y), Offset(u, v), 1.9f, StrokeCap.Round)
-
-            fun path(vararg coords: Float, closed: Boolean = false, filled: Boolean = false) {
-                val p = Path().apply {
-                    moveTo(coords[0], coords[1])
-                    for (i in 2 until coords.size step 2) lineTo(coords[i], coords[i + 1])
-                    if (closed) close()
-                }
-                if (filled) drawPath(p, color) else drawPath(p, color, style = stroke)
-            }
-
-            fun rect(x: Float, y: Float, w: Float, h: Float, r: Float = 2f) =
-                drawRoundRect(color, Offset(x, y), Size(w, h), CornerRadius(r), style = stroke)
-
-            when (name) {
-                "bolt" -> path(13f, 2f, 4f, 13f, 11f, 13f, 10f, 22f, 20f, 10f, 13f, 10f, closed = true, filled = true)
-                "home" -> path(3f, 10f, 12f, 3f, 21f, 10f, 21f, 21f, 15f, 21f, 15f, 14f, 9f, 14f, 9f, 21f, 3f, 21f, closed = true)
-                "history" -> {
-                    line(5f, 20f, 5f, 13f)
-                    line(12f, 20f, 12f, 8f)
-                    line(19f, 20f, 19f, 3f)
-                }
-                "chargers" -> {
-                    rect(7f, 7f, 10f, 9f, 2.5f)
-                    line(9.5f, 3f, 9.5f, 7f)
-                    line(14.5f, 3f, 14.5f, 7f)
-                    line(12f, 16f, 12f, 21f)
-                }
-                "device" -> {
-                    rect(6f, 2f, 12f, 20f, 3f)
-                    line(10f, 18f, 14f, 18f)
-                }
-                "settings" -> {
-                    drawCircle(color, 6.5f, Offset(12f, 12f), style = stroke)
-                    drawCircle(color, 2.5f, Offset(12f, 12f), style = stroke)
-                    for (i in 0 until 8) {
-                        val a = i * Math.PI / 4
-                        val x = kotlin.math.cos(a).toFloat()
-                        val y = kotlin.math.sin(a).toFloat()
-                        line(12 + x * 7.5f, 12 + y * 7.5f, 12 + x * 10f, 12 + y * 10f)
-                    }
-                }
-                "battery" -> {
-                    rect(3f, 7f, 17f, 10f)
-                    line(22f, 10f, 22f, 14f)
-                    line(6f, 12f, 14f, 12f)
-                }
-                "temp" -> {
-                    rect(9f, 2f, 6f, 15f, 3f)
-                    drawCircle(color, 4f, Offset(12f, 18f), style = stroke)
-                    line(12f, 7f, 12f, 18f)
-                }
-                "clock" -> {
-                    drawCircle(color, 9f, Offset(12f, 12f), style = stroke)
-                    path(12f, 6f, 12f, 12f, 16f, 14f)
-                }
-                "chip" -> {
-                    rect(5f, 5f, 14f, 14f)
-                    rect(9f, 9f, 6f, 6f)
-                    for (i in listOf(8f, 12f, 16f)) {
-                        line(i, 2f, i, 5f)
-                        line(i, 19f, i, 22f)
-                        line(2f, i, 5f, i)
-                        line(19f, i, 22f, i)
-                    }
-                }
-                "storage" -> {
-                    drawOval(color, Offset(4f, 3f), Size(16f, 6f), style = stroke)
-                    line(4f, 6f, 4f, 18f)
-                    line(20f, 6f, 20f, 18f)
-                    drawArc(color, 0f, 180f, false, Offset(4f, 9f), Size(16f, 6f), style = stroke)
-                    drawArc(color, 0f, 180f, false, Offset(4f, 15f), Size(16f, 6f), style = stroke)
-                }
-                "export" -> {
-                    path(12f, 3f, 12f, 15f, 7f, 10f)
-                    path(12f, 15f, 17f, 10f)
-                    path(3f, 15f, 3f, 21f, 21f, 21f, 21f, 15f)
-                }
-                "shield" -> {
-                    path(12f, 2f, 21f, 6f, 20f, 15f, 12f, 22f, 4f, 15f, 3f, 6f, closed = true)
-                    path(8f, 12f, 11f, 15f, 16f, 9f)
-                }
-                "bell" -> {
-                    path(5f, 17f, 7f, 14f, 7f, 8f, 9f, 5f, 15f, 5f, 17f, 8f, 17f, 14f, 19f, 17f, closed = true)
-                    line(10f, 20f, 14f, 20f)
-                }
-                "arrow" -> path(9f, 5f, 16f, 12f, 9f, 19f)
-                "sun" -> {
-                    drawCircle(color, 5f, Offset(12f, 12f), style = stroke)
-                    for (i in 0 until 8) {
-                        val a = i * Math.PI / 4
-                        val x = kotlin.math.cos(a).toFloat()
-                        val y = kotlin.math.sin(a).toFloat()
-                        line(12 + 8 * x, 12 + 8 * y, 12 + 10 * x, 12 + 10 * y)
-                    }
-                }
-                "moon" -> {
-                    drawArc(color, 50f, 270f, false, Offset(3f, 3f), Size(18f, 18f), style = stroke)
-                    path(17.8f, 5.1f, 12f, 8f, 13f, 14f, 19f, 17f)
-                }
-                "camera" -> {
-                    rect(3f, 6f, 18f, 14f, 3f)
-                    drawCircle(color, 3.8f, Offset(12f, 13f), style = stroke)
-                    path(8f, 6f, 9.5f, 3.5f, 14.5f, 3.5f, 16f, 6f)
-                }
-                "trash" -> {
-                    line(4f, 6f, 20f, 6f)
-                    path(9f, 6f, 9f, 3.5f, 15f, 3.5f, 15f, 6f)
-                    path(6f, 6f, 7f, 20f, 17f, 20f, 18f, 6f)
-                }
-                else -> {
-                    drawCircle(color, 9f, Offset(12f, 12f), style = stroke)
-                    line(12f, 10f, 12f, 17f)
-                    drawCircle(color, 1f, Offset(12f, 7f))
-                }
-            }
-        }
-    }
+    Icon(
+        imageVector = pulseVector(name),
+        contentDescription = null,
+        tint = color,
+        modifier = modifier.defaultMinSize(minWidth = 22.dp, minHeight = 22.dp)
+    )
 }
 
 @Composable
 internal fun PulseIcon(
     name: String,
     modifier: Modifier = Modifier,
-    tint: Color = MaterialTheme.colorScheme.primary
+    tint: Color = iconAccentColor(name)
 ) {
+    val brush = Brush.linearGradient(
+        colors = listOf(tint.copy(alpha = 0.22f), tint.copy(alpha = 0.10f))
+    )
     Box(
-        modifier.defaultMinSize(minWidth = 38.dp, minHeight = 38.dp)
-            .background(tint.copy(alpha = .13f), RoundedCornerShape(12.dp)),
+        modifier
+            .defaultMinSize(minWidth = 40.dp, minHeight = 40.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(brush)
+            .border(1.dp, tint.copy(alpha = 0.22f), RoundedCornerShape(13.dp)),
         contentAlignment = Alignment.Center
     ) {
         PulseGlyph(name, Modifier.size(22.dp), color = tint)
@@ -268,7 +234,7 @@ internal fun PulseIcon(
 @Composable
 internal fun PulseHeading(title: String, subtitle: String, modifier: Modifier = Modifier) {
     Column(modifier.fillMaxWidth().semantics { heading() }, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall)
+        Text(title, style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onBackground)
         Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -293,8 +259,8 @@ internal fun PulseSection(
             }
         }
         if (infoText != null) {
-            IconButton(onClick = { showInfo = true }, modifier = Modifier.size(36.dp)) {
-                PulseGlyph("info", Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+            IconButton(onClick = { showInfo = true }, modifier = Modifier.size(48.dp)) {
+                PulseGlyph("info", Modifier.size(18.dp).semantics { contentDescription = "About $title" }, MaterialTheme.colorScheme.primary)
             }
         }
     }
@@ -313,7 +279,8 @@ internal fun PulseCard(modifier: Modifier = Modifier, content: @Composable Colum
     Card(
         modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp), content = content)
     }
@@ -322,7 +289,7 @@ internal fun PulseCard(modifier: Modifier = Modifier, content: @Composable Colum
 @Composable
 internal fun PulseNote(text: String) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-        PulseGlyph("info", Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+        PulseGlyph("info", Modifier.size(16.dp), MaterialTheme.colorScheme.primary)
         Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
@@ -330,12 +297,21 @@ internal fun PulseNote(text: String) {
 @Composable
 internal fun PulseStatus(label: String, highlight: Boolean = false) {
     val tint = if (highlight) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(color = tint.copy(alpha = .14f), shape = RoundedCornerShape(24.dp)) {
+    PulseTintedStatus(label, tint)
+}
+
+@Composable
+internal fun PulseTintedStatus(label: String, tint: Color) {
+    Surface(
+        color = tint.copy(alpha = .15f),
+        shape = RoundedCornerShape(24.dp),
+        border = BorderStroke(0.75.dp, tint.copy(alpha = 0.25f))
+    ) {
         Text(
             label,
             Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             style = MaterialTheme.typography.labelMedium,
-            color = tint
+            color = MaterialTheme.colorScheme.onSurface
         )
     }
 }
@@ -348,16 +324,31 @@ internal fun PulseMetric(
     sub: String? = null,
     highlight: Boolean = false
 ) {
+    val iconName = metricIcon(label)
+    val accent = iconAccentColor(iconName)
     Column(
-        modifier.padding(vertical = 8.dp, horizontal = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(3.dp),
+        modifier.padding(vertical = 9.dp, horizontal = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         val unavailable = value == "Unavailable" || value == "No history" || value == "—"
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            PulseGlyph(iconName, Modifier.size(14.dp), color = accent)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                maxLines = 1
+            )
+        }
         Text(
             value,
-            style = if (unavailable) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
-            fontWeight = FontWeight.SemiBold,
+            style = if (unavailable) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge,
+            fontWeight = FontWeight.Bold,
             color = when {
                 unavailable -> MaterialTheme.colorScheme.onSurfaceVariant
                 highlight -> MaterialTheme.colorScheme.primary
@@ -365,7 +356,6 @@ internal fun PulseMetric(
             },
             textAlign = TextAlign.Center
         )
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         if (sub != null) {
             Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
         }
@@ -381,10 +371,12 @@ internal fun MetricGrid(metrics: List<Pair<String, String>>) {
             metrics.chunked(columns).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     row.forEach { (label, value) ->
+                        val accent = iconAccentColor(metricIcon(label))
                         Surface(
                             Modifier.weight(1f),
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            shape = MaterialTheme.shapes.medium
+                            shape = MaterialTheme.shapes.medium,
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.22f))
                         ) {
                             PulseMetric(label, value, Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp))
                         }
@@ -401,32 +393,17 @@ internal fun DetailRows(rows: List<Pair<String, String>>) {
     PulseCard {
         rows.forEachIndexed { i, (label, value) ->
             if (i > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            val iconName = metricIcon(label)
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 34.dp),
+                Modifier.fillMaxWidth().heightIn(min = 36.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                PulseGlyph(metricIcon(label), Modifier.size(18.dp))
+                PulseGlyph(iconName, Modifier.size(19.dp), color = iconAccentColor(iconName))
                 Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 Text(value, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.End)
             }
         }
-    }
-}
-
-@Composable
-internal fun MenuRow(title: String, subtitle: String, icon: String, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).heightIn(min = 60.dp).padding(horizontal = 4.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
-    ) {
-        PulseIcon(icon)
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        PulseGlyph("arrow", Modifier.size(18.dp), MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -454,16 +431,18 @@ internal fun Choices(options: List<String>, current: String, change: (String) ->
                                     option,
                                     Modifier.fillMaxWidth(),
                                     textAlign = TextAlign.Center,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    maxLines = 1
+                                    style = MaterialTheme.typography.labelMedium
                                 )
                             },
-                            modifier = Modifier.weight(1f),
-                            border = null,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            border = BorderStroke(
+                                1.dp,
+                                if (option == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+                            ),
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = MaterialTheme.colorScheme.primary,
                                 selectedLabelColor = MaterialTheme.colorScheme.onPrimary,
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                             )
                         )
                     }
@@ -499,14 +478,14 @@ internal fun metricIcon(label: String): String {
     val s = label.lowercase()
     return when {
         "temp" in s || "thermal" in s -> "temp"
-        "time" in s || "duration" in s || "uptime" in s || "sleep" in s || "est." in s -> "clock"
+        "time" in s || "duration" in s || "uptime" in s || "sleep" in s || "est." in s || "reboot" in s -> "clock"
         "screen-on" in s || "screen on" in s -> "sun"
         "screen-off" in s || "screen off" in s -> "moon"
         "storage" in s || "retention" in s -> "storage"
         "ram" in s || "soc" in s || "abi" in s || "cpu" in s || "gpu" in s || "vulkan" in s || "core" in s -> "chip"
         "camera" in s -> "camera"
         "power" in s || "current" in s || "energy" in s || "voltage" in s || "watt" in s || "avg" in s || "peak" in s -> "bolt"
-        "level" in s || "charge" in s || "capacity" in s || "battery" in s || "cycle" in s || "policy" in s || "used" in s -> "battery"
+        "level" in s || "charge" in s || "capacity" in s || "battery" in s || "cycle" in s || "policy" in s || "used" in s || "health" in s || "state" in s -> "battery"
         "display" in s || "model" in s || "android" in s || "refresh" in s || "hdr" in s -> "device"
         else -> "history"
     }

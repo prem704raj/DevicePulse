@@ -77,9 +77,9 @@ class AnalyticsTest {
     @Test fun changedThresholdRearmsAlertAndAbsurdCurrentIsRejected() {
         val gate=AlertGate()
         val r=reading(1000,1000,plug=1,level=90)
-        assertEquals(listOf(Alert.CHARGE),gate.evaluate(r,Preferences()))
-        assertTrue(gate.evaluate(r,Preferences()).isEmpty())
-        assertEquals(listOf(Alert.CHARGE),gate.evaluate(r,Preferences(chargeLimit=85)))
+        assertEquals(listOf(Alert.CHARGE),gate.evaluate(r,Preferences(chargeAlert=true)))
+        assertTrue(gate.evaluate(r,Preferences(chargeAlert=true)).isEmpty())
+        assertEquals(listOf(Alert.CHARGE),gate.evaluate(r,Preferences(chargeAlert=true,chargeLimit=85)))
         assertNull(Measurements.current(101_000_000))
     }
     @Test fun sessionQualityRejectsCounterJumpAndWrongPlug() {
@@ -91,5 +91,56 @@ class AnalyticsTest {
         assertEquals(0L,added.counterMs)
         assertEquals(15_000L,added.tempMs)
         assertEquals(s,SessionMath.add(s,a,b.copy(plug=0)))
+    }
+
+    @Test fun widgetSummaryShowsSpeedTierAndTimeToFullWhenCharging() {
+        val fastCharging = Reading(
+            wall = 10_000,
+            elapsed = 10_000,
+            boot = 1,
+            level = 55,
+            plug = 1,
+            status = 2,
+            currentUa = 5_000_000,
+            voltageMv = 4200,
+            temperatureC = 34.0,
+            chargeUah = 2_750_000,
+            health = 2,
+            cycleCount = null,
+            etaMs = 42L * 60_000L,
+            screenOn = true,
+            thermal = 0,
+            technology = "Li-ion"
+        )
+        val (fullMetrics, compactMetrics) = WidgetData.formatSummary(fastCharging, Preferences())
+        val compactSub = WidgetData.formatCompactSub(fastCharging, Preferences())
+        assertTrue("Expected Fast · 21.0W in fullMetrics: $fullMetrics", fullMetrics.contains("Fast · 21.0W"))
+        assertTrue("Expected Time to Full in fullMetrics: $fullMetrics", fullMetrics.contains("42 min to 100%"))
+        assertEquals("Fast · 21.0W", compactMetrics)
+        assertEquals("42 min to 100%", compactSub)
+    }
+
+    @Test fun cableTestBenchmarkComputesPeakAvgStabilityAndTempDelta() {
+        val samples = (0..15).map { n ->
+            reading(wall = 1_000L + n * 1000L, elapsed = 1_000L + n * 1000L, plug = 1, current = 4_100_000)
+                .copy(voltageMv = 4200, temperatureC = 32.0 + n * 0.04)
+        }
+        val result = CableTestMath.summarize(samples, dualCell = false, completedAtWall = 3_000L)
+        assertNotNull(result)
+        assertEquals(17.22, result!!.peakW, 0.01)
+        assertEquals(17.22, result.avgW, 0.01)
+        assertTrue("Expected high stability >= 95%, got ${result.stabilityPct}", result.stabilityPct >= 95)
+        assertEquals(0.6, result.tempDeltaC!!, 0.001)
+        assertEquals("Fast", result.verdictLabel)
+        assertTrue(CableTestMath.formatShareText(result, "C").contains("15s Cable & Charger Test"))
+    }
+
+    @Test fun chargerClassEstimatorClassifiesPowerTiersAndHandlesUnplugged() {
+        assertNull(ChargerClassEstimator.estimate(powerW = 15.0, plugged = false))
+        assertNull(ChargerClassEstimator.estimate(powerW = null, plugged = true))
+        assertTrue(ChargerClassEstimator.estimate(4.5, true)!!.badge.contains("4.5"))
+        assertTrue(ChargerClassEstimator.estimate(12.0, true)!!.detail.contains("not identified"))
+        assertTrue(ChargerClassEstimator.estimate(22.0, true)!!.detail.contains("not identified"))
+        assertTrue(ChargerClassEstimator.estimate(38.0, true)!!.detail.contains("not identified"))
     }
 }

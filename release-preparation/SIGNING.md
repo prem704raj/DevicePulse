@@ -1,30 +1,61 @@
-# Secure Play upload signing — local owner steps
+# Play Upload Signing — Local Release Steps
 
-No production signing configuration or authorized upload key was found. The release bundle is unsigned by design. This is not a Play-ready signed bundle. Never send keystore passwords, private keys or PINs through chat or paste them as command-line arguments, environment variables, Gradle files or version control. Do not use the debug key for Play. Do not overwrite an existing upload key.
+Never commit upload keystores, passwords, or private keys to version control or share them in chat. Do not use the debug key (`debug.keystore`) for Google Play uploads, and never overwrite an existing registered upload key.
 
-## First determine ownership
+## 1. Confirm Package Ownership
 
-If com.devicepulse.app already exists in Play Console, use its registered upload key (or complete Google's official upload-key reset workflow). If this is a first publication, choose a new dedicated upload key in Android Studio (Build > Generate Signed Bundle / APK > Android App Bundle > Create new). Save the key outside the source project, secure a backup, choose your own passwords and alias, and enroll in Play App Signing. Do not create a key over an existing file. Keep the private key on the owner's machine.
+- **Application ID:** `com.fastmobilecharge.testapp`
+- **Current Version:** `1.5.0` (`versionCode = 21`)
 
-## Sign the already-built bundle without rebuilding
+If `com.fastmobilecharge.testapp` is already registered in Google Play Console, use its existing upload key (or complete Google Play's upload-key reset flow). For a first publication, generate a dedicated upload keystore in Android Studio (**Build > Generate Signed App Bundle or APK > Android App Bundle > Create new**) and enroll in **Play App Signing**. Keep the keystore outside the project directory with a secure offline backup.
 
-The Java JDK jarsigner can sign an Android App Bundle. In a private local PowerShell terminal, run:
+## 2. Automated Environment-Variable Signing (Gradle Release Build)
 
-    Set-Location 'C:\Users\prem7\Downloads\Latin'
-    $key = Read-Host 'Full path of your authorized upload keystore'
-    $alias = Read-Host 'Upload key alias'
-    $inputBundle = 'DevicePulse-v0.8.0-unsigned.aab'
-    $outputBundle = 'DevicePulse-v0.8.0-upload.aab'
-    if (!(Test-Path -LiteralPath $key)) { throw 'Keystore not found' }
-    if (!(Test-Path -LiteralPath $inputBundle)) { throw 'Unsigned candidate not found' }
-    if (Test-Path -LiteralPath $outputBundle) { throw 'Output already exists; do not overwrite' }
-    jarsigner -keystore $key -signedjar $outputBundle $inputBundle $alias
-    if ($LASTEXITCODE -ne 0) { throw 'Signing failed; do not upload' }
-    jarsigner -verify -verbose -certs $outputBundle
-    if ($LASTEXITCODE -ne 0) { throw 'Signature verification failed' }
-    keytool -printcert -jarfile $outputBundle
-    Get-FileHash $outputBundle
+Without a complete existing keystore/password configuration, release builds are explicitly unsigned and cannot be uploaded. `app/build.gradle.kts` reads release signing credentials from environment variables (available to local builds and CI):
 
-Let jarsigner prompt for keystore/key passwords interactively; type them only in your own local terminal. Do not use -storepass or -keypass in command line. The upload certificate fingerprint is public and can be compared to the registered upload certificate in Play Console. A self-signed upload certificate warning is normal for Android signing, not a substitute for verifying the correct certificate and cryptographic signature. Check that all bundle entries are signed. Run bundletool validate again on the signed output using the versioned validation instructions or Android Studio's bundle analyzer. The output path is C:\Users\prem7\Downloads\Latin\DevicePulse-v0.8.0-upload.aab (only after successful signing). The unsigned candidate and debug APK remain intact.
+- `KEYSTORE_PATH` — Path to your upload keystore (defaults to `${rootDir}/my-upload-key.jks` if unset)
+- `STORE_PASSWORD` — Keystore password
+- `KEY_PASSWORD` — Key password
+- `KEY_ALIAS` — Existing key alias (defaults to `upload`)
 
-The locally generated test universal APK is signed with the debug key for emulator verification only. Play App Signing will generate distribution APKs with the Play app-signing key. A Play-installed build signed differently cannot update the debug APK in place; users may need to uninstall first (which removes local Room history and encrypted vault). Preserve diagnostic exports before switching; password vault intentionally is not exportable. Do not delete existing installations automatically.
+Provide those environment variables in your private local terminal or CI secrets before running:
+
+```powershell
+.\gradlew.bat :app:bundleRelease
+```
+
+## 3. Manual Post-Build Signing with `jarsigner` (Optional)
+
+If you build an unsigned Android App Bundle locally and prefer interactive password prompts:
+
+```bash
+jarsigner -keystore /path/to/your-upload-key.jks \
+  -signedjar FastMobileChargeMonitor-v1.5.0-upload.aab \
+  app/build/outputs/bundle/release/app-release.aab \
+  upload
+
+jarsigner -verify -verbose -certs FastMobileChargeMonitor-v1.5.0-upload.aab
+keytool -printcert -jarfile FastMobileChargeMonitor-v1.5.0-upload.aab
+```
+
+Let `jarsigner` prompt interactively for the keystore and key passwords rather than passing `-storepass` or `-keypass` on the command line.
+
+## 4. Debug vs. Release Installs
+
+Debug builds use a supplied project `debug.keystore`, or the standard Android debug key when absent, for local testing only. Because Play-distributed APKs are signed with the Play App Signing key, upgrading directly over a debug install is blocked by Android; export your JSON battery history backup from **Settings → Export JSON** before uninstalling a debug build to install a Play release build.
+
+## Public privacy webpage
+
+Set `$env:PRIVACY_POLICY_URL = 'https://your-real-domain/privacy'` before the final Gradle build. This is a public URL, not a secret. `.env.example` documents variables but Gradle does not automatically read `.env` files. Verify Settings → Permissions & Privacy → Privacy policy opens the final policy. A missing URL is allowed for local QA but blocks store readiness.
+
+## First-release key prepared locally
+
+After the publisher confirmed there was no existing key, a dedicated RSA 3072-bit upload key (alias `upload`) was created under `%USERPROFILE%/.android/devicepulse-upload/devicepulse-upload.p12`. Its random password is stored in `upload-password.clixml`, encrypted with Windows current-user protection. The directory is restricted to the current user and SYSTEM. Neither file belongs in Git.
+
+On this Windows account, build using:
+
+```powershell
+.\release-preparation\build-signed.ps1 -PrivacyPolicyUrl 'https://your-published-policy/privacy.html'
+```
+
+Keep a secure backup of the keystore and recoverable password in your password manager before relying on this key. The encrypted XML is tied to this Windows account and is not a portable password backup. Use Play App Signing for the first upload; Google manages the distribution signing key separately. Never paste the password/private key into chat. If you later supply an existing registered key, use that key instead.

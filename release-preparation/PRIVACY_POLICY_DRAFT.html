@@ -1,17 +1,18 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>DevicePulse Privacy Policy — draft</title><style>body{max-width:48rem;margin:3rem auto;padding:0 1.25rem;font:16px/1.6 system-ui,sans-serif;color:#202820}h1,h2{line-height:1.3}h2{font-size:1.25rem}aside{padding:1rem;background:#f1f4f1;border:1px solid #bbc5bb}</style></head><body>
-<aside><strong>Publisher preparation draft — not yet public.</strong> Replace the developer identity and privacy contact placeholders, confirm effective date and final app behavior, remove this note, and publish on a stable publicly accessible webpage.</aside>
-<h1>DevicePulse Privacy Policy</h1>
-<p>Effective date: [PUBLICATION DATE]<br>Developer: [ACTUAL PUBLISHER NAME]<br>Privacy contact: [ACTUAL PRIVACY CONTACT OR CONTACT PAGE]</p>
-<h2>What DevicePulse does</h2>
-<p>DevicePulse is a 100% offline battery monitoring, charger benchmarking, and hardware diagnostics application. It does not declare the Android <code>INTERNET</code> permission, require an account, or include advertising or analytics SDKs. No diagnostic records leave your device through the app.</p>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Charge Monitor Privacy Policy</title><style>body{max-width:48rem;margin:3rem auto;padding:0 1.25rem;font:16px/1.6 system-ui,sans-serif;color:#202820}h1,h2{line-height:1.3}h2{font-size:1.25rem}aside{padding:1rem;background:#f1f4f1;border:1px solid #bbc5bb}</style></head><body>
+<h1>Charge Monitor Privacy Policy</h1>
+<p>Effective date: December 9, 2026<br>Privacy contact: <a href="mailto:developeraisteps@gmail.com">developeraisteps@gmail.com</a></p>
+<h2>What Charge Monitor does</h2>
+<p>Charge Monitor provides offline battery monitoring, charger tests, and guided hardware diagnostics. Charge Monitor does not declare internet permission and includes no accounts, ads, or analytics SDKs.</p>
 <h2>Local data and optional permissions</h2>
-<p>When you explicitly start monitoring, DevicePulse records battery measurements, charging sessions, screen state, uptime/deep-sleep deltas, and daily summaries in private app storage. User-entered charger and cable labels and preferences are stored locally.</p>
-<p>Notification permission (<code>POST_NOTIFICATIONS</code>) is optional and used only to display the active monitoring notification and optional high-charge, low-battery, or temperature alerts.</p>
-<p>Optional Android Usage Access (<code>PACKAGE_USAGE_STATS</code>) lets you view recent app foreground activity alongside observed drain in History → Apps. Usage history is queried on demand only when viewed or explicitly included in an export and is never saved to the app database. DevicePulse uses launcher-intent visibility (<code>&lt;queries&gt;</code>) to display readable app names without broad package-inventory permissions.</p>
+<p>When you explicitly start monitoring, Charge Monitor records battery measurements, charging sessions, screen state, uptime/deep-sleep deltas, daily summaries, and between-charge records in private app storage. Summaries and battery-health explanations are derived locally from these records. User-entered charger/cable labels, saved test measurements and their conditions, settings, and user-assisted self-test outcomes are stored locally.</p>
+<p>Notification permission (<code>POST_NOTIFICATIONS</code>) is optional and used only to display the active monitoring notification and optional high-charge, 100% full, low-battery, temperature, or unusual idle-drain alerts.</p>
+<p>Optional Android Usage Access (<code>PACKAGE_USAGE_STATS</code>) supports foreground app-time summaries inside recorded battery percentage ranges. Foreground time is not a measurement of per-app battery energy.</p>
 <h2>Exports, backup restores, and deletion</h2>
-<p>Diagnostic exports (JSON or CSV ZIP) and JSON backup restores occur only when you select a file via Android's document picker. Exports are unencrypted and your chosen storage provider may be cloud-backed under its own policy. DevicePulse disables Android cloud auto-backup and device transfer for its private database.</p>
-<p>You can stop monitoring at any time, clear all local battery history in Settings → Data &amp; backup, revoke permissions in Android Settings, or uninstall the app to delete local records.</p>
+<p>JSON and CSV exports are created after you choose a destination through Android's document picker. JSON restores show a preview and let you choose whether to restore portable settings. Exports are unencrypted and your chosen storage provider may be cloud-backed under its own policy. Charge Monitor disables Android cloud auto-backup and device transfer for its private database.</p>
+<p>Records stay on your device until you clear them or uninstall the app, subject to rolling local retention limits. Detailed measurements and gaps are normally pruned after 30 days, completed charging sessions after one year, and daily summaries after about two years. Additional record-count limits bound storage. Saved tests and between-charge archives retain up to 1,000 recent records each. Cleanup runs during monitoring, so older records can remain when monitoring is stopped. Files you export are managed separately by you and your selected provider.</p>
+<p>You can stop monitoring at any time, clear all local battery history in Settings → Backup &amp; History, revoke permissions in Android Settings, or uninstall the app to delete local records.</p>
+<p>The privacy-policy link opens this public webpage in your selected browser. Any browser requests are subject to that browser and hosting provider’s policies.</p>
 <h2>Contact and changes</h2>
-<p>For privacy questions or requests, contact [ACTUAL PRIVACY CONTACT]. We will update this policy if app practices change.</p>
+<p>For privacy questions or requests, contact <a href="mailto:developeraisteps@gmail.com">developeraisteps@gmail.com</a>. We will update this policy if app practices change.</p>
 </body></html>

@@ -11,4 +11,7 @@ class PulseApp : Application() {
     val recorder by lazy { Recorder(db) }
     val monitoring = MutableStateFlow(false)
     val serviceError = MutableStateFlow<String?>(null)
+    val activeAlarm = MutableStateFlow<ActiveAlarm?>(null)
+    val alarmPlayer by lazy { ChargeAlarmPlayer(this) }
+    val alertGate = AlertGate()
 }

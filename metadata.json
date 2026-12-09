@@ -1,0 +1,6 @@
+{
+  "name": "Charge Monitor",
+  "description": "Offline battery and charging monitoring with estimated health, recorded usage history and opt-in reminders.",
+  "requestFramePermissions": [],
+  "majorCapabilities": []
+}

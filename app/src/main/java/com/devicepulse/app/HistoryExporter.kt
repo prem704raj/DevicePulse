@@ -18,7 +18,7 @@ import java.time.ZoneId
 import java.util.Locale
 
 enum class ExportFormat { JSON, CSV }
-data class ExportOptions(val format: ExportFormat)
+data class ExportOptions(val format: ExportFormat, val dualCellBattery: Boolean = false)
 data class ExportResult(val rows: Long, val bytes: Long)
 
 object ExportEncoding {
@@ -52,22 +52,28 @@ object ExportEncoding {
 
 private data class ExportTable(val name: String, val query: String)
 
-private val backupTables = listOf(
-    ExportTable(
-        "battery_samples",
-        """SELECT id,wall AS timestamp_epoch_ms,elapsed AS elapsed_realtime_ms,uptimeMs AS uptime_ms,boot AS boot_count,level AS battery_percent,plug AS plug_code,status AS battery_status_code,currentUa AS reported_current_uA,voltageMv AS reported_voltage_mV,temperatureC AS reported_temperature_C,chargeUah AS reported_charge_uAh,screenOn AS screen_interactive,runId AS recording_run_id,sessionId AS session_id,continuousFromPrevious AS continuous_from_previous,screenTransition AS screen_transition, CASE WHEN currentUa BETWEEN -100000000 AND 100000000 AND voltageMv BETWEEN 1 AND 20000 AND NOT (currentUa>0 AND (COALESCE(plug,-1)=0 OR COALESCE(status,-1)=3)) THEN currentUa*1.0*voltageMv/1000000000.0 END AS calculated_net_battery_W FROM samples ORDER BY id"""
-    ),
-    ExportTable(
-        "charging_sessions",
-        """SELECT id,startWall AS start_epoch_ms,endWall AS end_epoch_ms,startLevel AS start_percent,endLevel AS end_percent,plug AS plug_code,durationMs AS observed_ms,peakW AS sampled_peak_net_W,maxTemp AS max_temperature_C,minTemp AS min_temperature_C,energyWh AS integrated_net_battery_Wh,powerMs AS power_coverage_ms,endReason AS end_reason,startCharge AS start_reported_charge_uAh,endCharge AS end_reported_charge_uAh,profileId AS profile_id,counterMs AS counter_coverage_ms,tempMs AS temperature_coverage_ms,counterAnomalies AS counter_anomalies,screenOffPowerMs AS screen_off_power_coverage_ms,screenOffEnergyWh AS screen_off_net_battery_Wh,screenOffPeakW AS sampled_screen_off_peak_net_W,peakVoltageMv AS peak_reported_voltage_mV FROM sessions ORDER BY id"""
-    ),
-    ExportTable(
-        "daily_summaries",
-        """SELECT day AS local_epoch_day,observedMs AS observed_ms,pluggedMs AS connected_ms,unpluggedMs AS unplugged_ms,powerMs AS connected_power_coverage_ms,pluggedEnergyWh AS integrated_connected_net_Wh,drainEnergyWh AS integrated_unplugged_net_drain_Wh,drainPowerMs AS unplugged_power_coverage_ms,onMs AS screen_on_level_coverage_ms,offMs AS screen_off_level_coverage_ms,onLoss AS screen_on_level_loss_percentage_points,offLoss AS screen_off_level_loss_percentage_points,onChargeLossMah AS screen_on_counter_loss_mAh,offChargeLossMah AS screen_off_counter_loss_mAh,onCounterMs AS screen_on_counter_coverage_ms,offCounterMs AS screen_off_counter_coverage_ms,starts AS observed_session_starts,maxTemp AS max_temperature_C,minLevel AS min_battery_percent,maxLevel AS max_battery_percent,sampleCount AS samples,deepSleepMs AS deep_sleep_ms,deepSleepTrackedMs AS deep_sleep_coverage_ms FROM daily ORDER BY day"""
-    ),
-    ExportTable("charger_profiles", "SELECT id,charger,cable FROM profiles ORDER BY id"),
-    ExportTable("recording_gaps", "SELECT id,afterWall AS after_epoch_ms,beforeWall AS before_epoch_ms,reason FROM gaps ORDER BY id")
-)
+private fun backupTablesFor(dualCell: Boolean): List<ExportTable> {
+    val samplePowerMult = if (dualCell) "CASE WHEN voltageMv IS NULL OR voltageMv < 5500 THEN 2.0 ELSE 1.0 END" else "1.0"
+    val sessionPowerMult = if (dualCell) "CASE WHEN peakVoltageMv IS NOT NULL AND peakVoltageMv < 5500 THEN 2.0 ELSE 1.0 END" else "1.0"
+    return listOf(
+        ExportTable(
+            "battery_samples",
+            """SELECT id,wall AS timestamp_epoch_ms,elapsed AS elapsed_realtime_ms,uptimeMs AS uptime_ms,boot AS boot_count,level AS battery_percent,plug AS plug_code,status AS battery_status_code,currentUa AS reported_current_uA,voltageMv AS reported_voltage_mV,temperatureC AS reported_temperature_C,chargeUah AS reported_charge_uAh,screenOn AS screen_interactive,runId AS recording_run_id,sessionId AS session_id,continuousFromPrevious AS continuous_from_previous,screenTransition AS screen_transition, CASE WHEN currentUa BETWEEN -100000000 AND 100000000 AND voltageMv BETWEEN 1 AND 20000 AND NOT (currentUa>0 AND (COALESCE(plug,-1)=0 OR COALESCE(status,-1)=3)) THEN (currentUa*1.0*voltageMv/1000000000.0)*($samplePowerMult) END AS calculated_net_battery_W FROM samples ORDER BY id"""
+        ),
+        ExportTable(
+            "charging_sessions",
+            """SELECT id,startWall AS start_epoch_ms,endWall AS end_epoch_ms,startLevel AS start_percent,endLevel AS end_percent,plug AS plug_code,durationMs AS observed_ms,peakW AS sampled_peak_net_W,CASE WHEN peakW IS NOT NULL THEN peakW*($sessionPowerMult) END AS effective_peak_net_W,maxTemp AS max_temperature_C,minTemp AS min_temperature_C,energyWh AS integrated_net_battery_Wh,energyWh*($sessionPowerMult) AS effective_integrated_net_battery_Wh,powerMs AS power_coverage_ms,endReason AS end_reason,startCharge AS start_reported_charge_uAh,endCharge AS end_reported_charge_uAh,profileId AS profile_id,counterMs AS counter_coverage_ms,tempMs AS temperature_coverage_ms,counterAnomalies AS counter_anomalies,screenOffPowerMs AS screen_off_power_coverage_ms,screenOffEnergyWh AS screen_off_net_battery_Wh,screenOffEnergyWh*($sessionPowerMult) AS effective_screen_off_net_battery_Wh,screenOffPeakW AS sampled_screen_off_peak_net_W,CASE WHEN screenOffPeakW IS NOT NULL THEN screenOffPeakW*($sessionPowerMult) END AS effective_screen_off_peak_net_W,peakVoltageMv AS peak_reported_voltage_mV,($sessionPowerMult) AS dual_cell_multiplier FROM sessions ORDER BY id"""
+        ),
+        ExportTable(
+            "daily_summaries",
+            """SELECT day AS local_epoch_day,observedMs AS observed_ms,pluggedMs AS connected_ms,unpluggedMs AS unplugged_ms,powerMs AS connected_power_coverage_ms,pluggedEnergyWh AS integrated_connected_net_Wh,drainEnergyWh AS integrated_unplugged_net_drain_Wh,drainPowerMs AS unplugged_power_coverage_ms,onMs AS screen_on_level_coverage_ms,offMs AS screen_off_level_coverage_ms,onLoss AS screen_on_level_loss_percentage_points,offLoss AS screen_off_level_loss_percentage_points,onChargeLossMah AS screen_on_counter_loss_mAh,offChargeLossMah AS screen_off_counter_loss_mAh,onCounterMs AS screen_on_counter_coverage_ms,offCounterMs AS screen_off_counter_coverage_ms,starts AS observed_session_starts,maxTemp AS max_temperature_C,minLevel AS min_battery_percent,maxLevel AS max_battery_percent,sampleCount AS samples,deepSleepMs AS deep_sleep_ms,deepSleepTrackedMs AS deep_sleep_coverage_ms FROM daily ORDER BY day"""
+        ),
+        ExportTable("discharge_history", "SELECT * FROM discharge_history ORDER BY startWall"),
+        ExportTable("cable_tests", "SELECT * FROM cable_tests ORDER BY completedAtWall"),
+        ExportTable("charger_profiles", "SELECT id,charger,cable FROM profiles ORDER BY id"),
+        ExportTable("recording_gaps", "SELECT id,afterWall AS after_epoch_ms,beforeWall AS before_epoch_ms,reason FROM gaps ORDER BY id")
+    )
+}
 
 private class JsonSink(private val out: Writer) {
     private var firstTable = true
@@ -145,12 +151,12 @@ class HistoryExporter(private val context: Context, private val db: PulseDb) {
         options: ExportOptions,
         progress: (String) -> Unit = {}
     ): Long = if (options.format == ExportFormat.CSV) {
-        writeSessionsCsv(output, progress)
+        writeSessionsCsv(output, options.dualCellBattery, progress)
     } else {
-        writeJsonBackup(output, progress)
+        writeJsonBackup(output, options.dualCellBattery, progress)
     }
 
-    private suspend fun writeSessionsCsv(output: OutputStream, progress: (String) -> Unit): Long {
+    private suspend fun writeSessionsCsv(output: OutputStream, dualCell: Boolean, progress: (String) -> Unit): Long {
         val jobContext = currentCoroutineContext()
         var count = 0L
         output.bufferedWriter(Charsets.UTF_8).use { out ->
@@ -172,7 +178,7 @@ class HistoryExporter(private val context: Context, private val db: PulseDb) {
                                CASE WHEN s.screenOffPowerMs >= 60000 THEN s.screenOffEnergyWh * 3600000.0 / s.screenOffPowerMs END,
                                s.maxTemp,
                                CASE WHEN s.powerMs > 0 THEN s.energyWh END,
-                               p.charger, p.cable, s.endReason
+                               p.charger, p.cable, s.endReason, s.peakVoltageMv
                         FROM sessions s LEFT JOIN profiles p ON s.profileId = p.id
                         ORDER BY s.id
                     """.trimIndent()
@@ -185,11 +191,13 @@ class HistoryExporter(private val context: Context, private val db: PulseDb) {
                             val endLvl = if (stmt.isNull(3)) null else stmt.getLong(3)
                             val plug = stmt.getLong(4).toInt()
                             val durMin = String.format(Locale.US, "%.1f", stmt.getLong(5) / 60_000.0)
-                            val avgW = if (stmt.isNull(6)) null else String.format(Locale.US, "%.2f", stmt.getDouble(6))
-                            val peakW = if (stmt.isNull(7)) null else String.format(Locale.US, "%.2f", stmt.getDouble(7))
-                            val offW = if (stmt.isNull(8)) null else String.format(Locale.US, "%.2f", stmt.getDouble(8))
+                            val peakVoltageMv = if (stmt.isNull(14)) null else stmt.getLong(14).toInt()
+                            val mult = if (dualCell && peakVoltageMv != null && peakVoltageMv < 5_500) 2.0 else 1.0
+                            val avgW = if (stmt.isNull(6)) null else String.format(Locale.US, "%.2f", stmt.getDouble(6) * mult)
+                            val peakW = if (stmt.isNull(7)) null else String.format(Locale.US, "%.2f", stmt.getDouble(7) * mult)
+                            val offW = if (stmt.isNull(8)) null else String.format(Locale.US, "%.2f", stmt.getDouble(8) * mult)
                             val maxT = if (stmt.isNull(9)) null else String.format(Locale.US, "%.1f", stmt.getDouble(9))
-                            val energy = if (stmt.isNull(10)) null else String.format(Locale.US, "%.2f", stmt.getDouble(10))
+                            val energy = if (stmt.isNull(10)) null else String.format(Locale.US, "%.2f", stmt.getDouble(10) * mult)
                             val charger = if (stmt.isNull(11)) null else stmt.getText(11)
                             val cable = if (stmt.isNull(12)) null else stmt.getText(12)
                             val setup = when {
@@ -225,7 +233,7 @@ class HistoryExporter(private val context: Context, private val db: PulseDb) {
         return count
     }
 
-    private suspend fun writeJsonBackup(output: OutputStream, progress: (String) -> Unit): Long {
+    private suspend fun writeJsonBackup(output: OutputStream, dualCell: Boolean, progress: (String) -> Unit): Long {
         val jobContext = currentCoroutineContext()
         val sink = JsonSink(output.bufferedWriter(Charsets.UTF_8))
         var count = 0L
@@ -234,12 +242,17 @@ class HistoryExporter(private val context: Context, private val db: PulseDb) {
             "format_version" to "1",
             "app_version" to BuildConfig.VERSION_NAME,
             "exported_utc" to Instant.now().toString(),
-            "timezone_at_export" to ZoneId.systemDefault().id
+            "timezone_at_export" to ZoneId.systemDefault().id,
+            "dual_cell_mode" to dualCell.toString()
         ).forEach { (k, v) -> sink.row(listOf(k, v)) }
         sink.end()
+        sink.begin("app_settings", listOf("key", "value"))
+        SettingsStore(context).exportBackup().forEach { (key, value) -> sink.row(listOf(key, value)) }
+        sink.end()
+        val tables = backupTablesFor(dualCell)
         db.useReaderConnection { connection ->
             connection.withTransaction(Transactor.SQLiteTransactionType.DEFERRED) {
-                for (table in backupTables) {
+                for (table in tables) {
                     jobContext.ensureActive()
                     progress("Backing up " + table.name.replace('_', ' ') + "…")
                     usePrepared(table.query) { stmt ->

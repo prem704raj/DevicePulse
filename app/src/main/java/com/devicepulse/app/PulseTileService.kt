@@ -8,6 +8,10 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import androidx.core.content.ContextCompat
 import java.util.Locale
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.first
 
 class PulseTileService : TileService() {
     override fun onStartListening() {
@@ -35,19 +39,22 @@ class PulseTileService : TileService() {
         val tile = qsTile ?: return
         val app = application as? PulseApp ?: return
         val active = app.monitoring.value
-        val reading = runCatching { app.source.read() }.getOrNull()
+        CoroutineScope(Dispatchers.Main).launch {
+        val prefs = app.settings.flow.first()
+        val reading = kotlinx.coroutines.withContext(Dispatchers.IO) { runCatching { app.source.read(prefs) }.getOrNull() }
         tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.label = "DevicePulse"
+        tile.label = "Charge Monitor"
         if (Build.VERSION.SDK_INT >= 29) {
             val pct = reading?.level?.let { "$it%" }
-            val watts = reading?.usablePowerW?.let { String.format(Locale.getDefault(), "%.1fW", it) }
+            val watts = reading?.displayPowerW(prefs.dualCellBattery)?.let { String.format(Locale.getDefault(), "%.1fW", it) }
             tile.subtitle = if (active) {
                 listOfNotNull("Recording", pct, watts).joinToString(" · ")
             } else {
                 listOfNotNull(pct, "Tap to record").joinToString(" · ")
             }
         }
-        tile.updateTile()
+        runCatching { tile.updateTile() }
+        }
     }
 
     companion object {
